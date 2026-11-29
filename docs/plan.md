@@ -227,6 +227,33 @@ counter-first order appears on the kitchen only after the counter confirms; a gu
 and the reply reaches the guest; a timer ticks on a station card; the counter search finds token 39. The 300-order day's
 added rows stated in D-104. `npm run gate` and `npm run e2e` green.
 
+## M17 My orders: a guest never loses an order (owner, 2026-11-29)
+Found by the owner ordering twice from one phone on the Secret Garden demo: both orders reached the staff, but the phone
+tracks only the last one (`ibow.order` holds one ref), "New order" forgets it, and it lives in sessionStorage, so closing
+an in-app browser (WhatsApp, Instagram) loses it. "Recent" keeps token, lines and total only, for Order again. Decision
+D-107 is claimed for this branch.
+- [x] Keep every order placed today (D-107): the phone keeps a list of today's order refs (id, key, token, business day)
+  in localStorage instead of the one sessionStorage ref; placing an order adds to it, "New order" never removes one, and
+  refs of an earlier business day are dropped on load. A kiosk still keeps nothing (memory only). The decision states why
+  the key may now outlive the tab (the guest's own phone, the key opens only that order, gone after the day).
+- [x] One read for all of them: `POST /api/orders/mine` takes up to 20 refs and returns the customer view of each one
+  whose key matches (wrong or unknown refs are left out, never an error for the rest), with the same fields as
+  `GET /api/orders/:id`; rate-limited like the other customer routes. Its cost per guest visit is stated in D-107.
+- [x] My orders: the Track tab opens the track page when the phone has one order today and a list when it has more: each
+  order's token, live status, items, total and paid or to pay (Ordered ≠ Received), newest first; tap one for its track
+  page (messages, payment, review, as now). The live stream stays on the order that is open; the list refreshes on open
+  and when the page comes back into view, with no new polling.
+- [x] The menu's token card counts them ("2 orders · 1 ready"; one order reads as today), and the track page's "New order"
+  becomes "Order more", which keeps every order.
+- [x] A running total: under the list, today's total, what a person has confirmed as paid, and what is left to pay.
+- [x] History: "Recent" (localStorage, `features.recent`) shows under My orders as "Earlier", each with its date, and keeps
+  Order again; the separate Recent card and sheet on the menu go away where My orders shows it.
+**Checkpoint:** unit tests for the refs list (add, keep across New order, drop an earlier day, cap, malformed storage is
+empty, a kiosk keeps nothing) and for `/api/orders/mine` (matching keys only, cap, another order's key refused, a
+completed order still returned on its day). Browser tests: a guest places two orders, taps Order more, closes and reopens
+the page, and sees both live in My orders with the right total; the menu card counts both; a kiosk shows no My orders.
+`npm run gate` and `npm run e2e` green.
+
 ## Log
 - 2026-11-07 Started from the owner's earlier counter app, run live at a real tea-and-snack shop since 2025-12; rebuilt as open source (AGPL-3.0) on 2026-11-07.
 - 2026-11-07 M0 toolchain, .env.example, README stub; M1 core (config, routing, orders, tokens, batches, payments) and live-shop + 300-order rush fixtures, 47 tests green on a fresh clone; LICENSE still a placeholder awaiting the canonical AGPL text (32d9b86..d8035f8).
@@ -275,3 +302,4 @@ added rows stated in D-104. `npm run gate` and `npm run e2e` green.
 - 2026-11-26 Found by an end-to-end recording of a café demo: the status follows the floor (a station's first ready line moves a pending order to preparing; the last dish handed over closes it when nothing is owed; the guest sees Served; the counter's advance can't skip a step from a stale screen) (D-097); demo sign-ins come filled in, with one-tap roles (D-098); 746 unit + 34 browser tests green.
 - 2026-11-27 Status check corrections: the public `main` was rewritten once on 2026-11-26, with the owner's approval, so the two 2026-11-25 commits name the owner instead of an unrelated `noreply` account (D-099); the live demo serves the D-097 and D-098 code (checked from its bundles; the server itself was not reachable); README screenshots and GIF regenerated in the M11/M13 look (`npm run screenshots` now waits for the splash and transitions to finish); README first load corrected to about 40 KB gzip; CHANGELOG covers M10 to M15; dev-only undici and sharp patched by overrides, 0 audit findings (D-100); the M6 repo item ticked and the M9 wrangler item dropped at the owner's word; four merged worktrees removed.
 - 2026-11-27 M16 the floor (owner's demo calls): operations switches for manager and owner (UPI off, counter-first keeps unpaid orders off every station path, one payment banner) (D-101); table sections edited at run time, rooms config-only, renames keep ids (D-102); a runner per section for the day, My sections, the floor screen, handovers record who made them (D-103); guest messages to the section's runner over the live stream with chips and one-tap replies, presence routing, caps, retention (D-104); a running timer on every open card (D-105); one search with the keypad on counter, stations and runner (D-106); review must-fixes (completed orders with an unanswered message survive a reload; UPI claims refused while UPI is off) and nice-to-haves done; 815 unit + 45 browser tests green (281346d..HEAD).
+- 2026-11-29 M17 my orders (owner ordered twice on a demo and lost the first): the phone keeps every order of the business day in localStorage (a kiosk keeps nothing), earlier days' refs and their flags are dropped on load; `POST /api/orders/mine` reads them all in one request, matching keys only, a malformed ref skipped, 60/min; the Track tab lists them with a status pill, Track, paid vs to pay and a running total, "Order more" keeps every order, Earlier holds Recent with Order again (D-107); review must-fixes (completed-order test, cost restated at ~200 rows per request, trimmed refs persisted, architecture table) done; 826 unit + 47 browser tests green, load-only timeouts rerun alone (067b813..HEAD).

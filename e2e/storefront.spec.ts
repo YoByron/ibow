@@ -74,7 +74,7 @@ test("a customer orders a size with a name, edits in the window, pays by UPI and
   await expect(page.getByRole("img", { name: "UPI QR code for ₹30" })).toBeVisible();
   // The order key travels in a header, never in a URL the page shows.
   expect(page.url()).not.toContain("key=");
-  expect(await page.evaluate(() => sessionStorage.getItem("ibow.order"))).toMatch(/"key":/);
+  expect(await page.evaluate(() => localStorage.getItem("ibow.orders"))).toMatch(/"key":/);
 
   // Edit within the 2-minute window, before claiming payment: a claimed payment ends edits (D-007).
   await page.getByRole("button", { name: /^Change order \(\d:\d\d left\)$/ }).click();

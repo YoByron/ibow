@@ -20,6 +20,13 @@
 .star[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .recent-order{margin-bottom:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-start}
 .recent-order .bill{width:100%}
+.my-order-link{display:flex;flex-direction:column;gap:var(--sp-2);width:100%;color:inherit;text-decoration:none}
+.my-order .live-pill{padding:4px 12px;font-size:13px}
+.my-order .go{align-self:flex-end;font-weight:800;color:var(--primary-text);padding-top:var(--sp-1)}
+.my-order .paid{color:var(--ok-text);font-weight:700}
+.my-order .to-pay{color:var(--warn-text);font-weight:700}
+.my-orders-total{margin-bottom:var(--sp-3)}
+.section-title{font-size:18px;font-weight:800;margin:var(--sp-3) 0 var(--sp-2)}
 .lookup-result{text-align:center}
 .lookup-result .tk{font-size:64px;font-weight:800;color:var(--primary-text);font-variant-numeric:tabular-nums}
 .lookup-result .tk small{font-size:.4em;opacity:.6}

@@ -9,10 +9,10 @@ import { closedDayAt, isOpenAt, nextOpenDay, takesOrdersAt } from "../core/hours
 import { formatPrice } from "../core/money.ts";
 import type { OrderStatus } from "../core/orders.ts";
 import { TINT_COUNT } from "../core/theme.ts";
-import { orderNumber } from "../core/tokens.ts";
+import { dayKey, orderNumber } from "../core/tokens.ts";
 import type { CustomerOrderView } from "../core/views.ts";
 import { announce, askToNotify, canNotify, primeSound } from "./alerts.ts";
-import { ApiFailure, api } from "./api.ts";
+import { ApiFailure, api, serverNow } from "./api.ts";
 import {
   addOne,
   type Cart,
@@ -39,16 +39,18 @@ import { eventLineSlot, guestEventSlot } from "./events.ts";
 import { guestMessages, guestMessageText } from "./guest-messages.ts";
 import { follow } from "./live.ts";
 import { addRecent, isId, isRecent, parseList, type RecentOrder, toggleFavourite } from "./local.ts";
+import { readyCount, runningTotal } from "./my-orders.ts";
 import { needsOptions, openOptions } from "./options-sheet.ts";
 import { qrSvg } from "./qr.ts";
 import {
-  forgetOrder,
+  addRef,
+  dropRef,
   type KeyValue,
-  loadOrder,
+  loadRefs,
   memoryStore,
   newClientKey,
   type OrderRef,
-  saveOrder,
+  type TodayRef,
   tabStore,
 } from "./session.ts";
 import { lang, t, tn, useStrings } from "./strings.ts";
@@ -154,6 +156,9 @@ const max = () => catalog.business.maxQtyPerLine;
 const price = (itemId: string, size?: string, extras?: readonly string[]) => priceOfLine(catalog, itemId, size, extras);
 const favourites = () => parseList(local.get("ibow.fav"), isId);
 const recents = () => parseList(local.get("ibow.recent"), isRecent);
+const today = () => dayKey(serverNow(), catalog.business.timeZone);
+/** Today's orders from this phone, newest first (D-107). A kiosk keeps none. */
+const myRefs = (): TodayRef[] => (kiosk ? [] : loadRefs(local, today()));
 
 /** What the guest is told: the order's status, then "served" once every line was handed over (D-097). */
 type Shown = OrderStatus | "served";
@@ -356,11 +361,16 @@ function header(
 }
 
 function tabs(current: "menu" | "cart" | "track"): HTMLElement {
-  const saved = kiosk ? undefined : loadOrder(kv);
+  const mine = myRefs().length;
   const all = [
     { id: "menu", label: t("tabMenu"), icon: icon("clipboard"), href: "#/" },
     { id: "cart", label: t("tabCart"), icon: icon("shopping_cart"), href: "#/cart", badge: itemCount(cart) },
-    { id: "track", label: t("tabTrack"), icon: icon("ticket"), href: saved ? "#/order" : "#/lookup" },
+    {
+      id: "track",
+      label: t("tabTrack"),
+      icon: icon("ticket"),
+      href: mine > 1 ? "#/orders" : mine === 1 ? "#/order" : "#/lookup",
+    },
   ];
   return tabBar(kiosk ? all.slice(0, 2) : all, current, t("tabs"));
 }
@@ -404,8 +414,14 @@ function route(scroll = true): void {
     lookupView();
     return;
   }
-  if (hash === "#/order" && !kiosk) {
-    const ref = loadOrder(kv);
+  if (hash === "#/orders" && !kiosk) {
+    void ordersView();
+    return;
+  }
+  if ((hash === "#/order" || hash.startsWith("#/order/")) && !kiosk) {
+    const refs = myRefs();
+    const id = hash.startsWith("#/order/") ? decodeURIComponent(hash.slice("#/order/".length)) : undefined;
+    const ref = id === undefined ? refs[0] : refs.find((r) => r.id === id);
     if (ref) return void orderView(ref);
   }
   menuView();
@@ -615,7 +631,10 @@ function menuView(): void {
         }),
       );
     }
-    if (theme.features.recent) {
+    const refs = myRefs();
+    if (refs.length > 0) cards.push(liveCard);
+    else if (theme.features.recent) {
+      // History lives under My orders as "Earlier" (D-107); this card is its way in before any order today.
       const n = recents().length;
       cards.push(
         quickCard({
@@ -623,12 +642,10 @@ function menuView(): void {
           title: t("recent"),
           hint: n === 0 ? t("recentHint") : t("recentCount", { n: String(n) }),
           testid: "quick-recent",
-          onClick: openRecent,
+          href: "#/orders",
         }),
       );
     }
-    const saved = loadOrder(kv);
-    if (saved) cards.push(liveCard);
     mount(quick, cards.length > 0 && h("div", { class: "quick-cards" }, ...cards));
   }
 
@@ -640,10 +657,45 @@ function menuView(): void {
     live: t("live"),
     testid: "quick-token",
   });
+  /** One order reads as today's token card; several count themselves ("2 orders · 1 ready"), from one request. */
   function fillLiveCard(): void {
-    const saved = loadOrder(kv);
-    if (!saved) return;
-    api<{ order: CustomerOrderView }>("GET", `/api/orders/${encodeURIComponent(saved.id)}`, { key: saved.key }).then(
+    const refs = myRefs();
+    const [only] = refs;
+    if (only === undefined) return;
+    if (refs.length > 1) {
+      liveCard.setAttribute("href", "#/orders");
+      // Whatever the request answers, the card stops saying "Loading": it falls back to the count the phone knows.
+      const show = (count: number, ready: number, live: boolean) => {
+        const n = String(count);
+        liveCard.replaceWith(
+          quickCard({
+            icon: icon("ticket"),
+            title: t("myOrders"),
+            hint:
+              ready > 0 ? tn("myOrdersCard", count, { n, ready: String(ready) }) : tn("myOrdersCardNone", count, { n }),
+            href: "#/orders",
+            live: live ? t("live") : undefined,
+            testid: "quick-token",
+          }),
+        );
+      };
+      fetchMine(refs).then(
+        (orders) => {
+          if (gen !== generation) return;
+          if (orders.length === 0) return show(myRefs().length, 0, false);
+          show(
+            orders.length,
+            readyCount(orders),
+            orders.some((o) => !settled(shown(o))),
+          );
+        },
+        () => {
+          if (gen === generation) show(refs.length, 0, false);
+        },
+      );
+      return;
+    }
+    api<{ order: CustomerOrderView }>("GET", `/api/orders/${encodeURIComponent(only.id)}`, { key: only.key }).then(
       (r) => {
         if (gen !== generation) return;
         const done = settled(shown(r.order));
@@ -659,57 +711,6 @@ function menuView(): void {
       },
       () => undefined,
     );
-  }
-
-  function openRecent(): void {
-    const orders = recents();
-    openSheet({
-      title: t("recent"),
-      label: t("recent"),
-      closeLabel: t("close"),
-      body: [
-        orders.length === 0
-          ? h("p", { class: "muted" }, t("recentEmpty"))
-          : h(
-              "div",
-              {},
-              ...orders.map((o) =>
-                card(
-                  { class: "recent-order" },
-                  h("div", { class: "bill" }, h("b", {}, o.token), h("span", { class: "num" }, money(o.totalMinor))),
-                  h(
-                    "p",
-                    { class: "muted" },
-                    o.lines.map((l) => `${l.qty} × ${l.name}${l.size ? ` (${l.size})` : ""}`).join(", "),
-                  ),
-                  button(
-                    {
-                      kind: "ghost",
-                      small: true,
-                      onClick: () => {
-                        let next = cart;
-                        for (const l of o.lines) {
-                          if (
-                            price(l.itemId, l.size) !== undefined &&
-                            extraGroupsOf(catalog, l.itemId).every((g) => g.min === 0)
-                          )
-                            next = setQty(next, l.itemId, l.size, qtyOf(next, l.itemId, l.size) + l.qty, max());
-                        }
-                        if (next === cart) toast(t("itemGone"), "err");
-                        else {
-                          cart = next;
-                          location.hash = "#/cart";
-                        }
-                        document.querySelector<HTMLButtonElement>(".sheet .xbtn")?.click();
-                      },
-                    },
-                    t("orderAgain"),
-                  ),
-                ),
-              ),
-            ),
-      ],
-    });
   }
 
   /**
@@ -866,9 +867,10 @@ function menuView(): void {
             {
               kind: "link",
               onClick: () => {
+                const back = editing?.id;
                 editing = undefined;
                 cart = [];
-                location.hash = "#/order";
+                location.hash = back === undefined ? "#/order" : `#/order/${encodeURIComponent(back)}`;
               },
             },
             t("cancelChange"),
@@ -948,7 +950,7 @@ function cartView(): void {
         await api("PUT", `/api/orders/${encodeURIComponent(ref.id)}/lines`, { key: ref.key, body: { lines } });
         editing = undefined;
         cart = [];
-        location.hash = "#/order";
+        location.hash = `#/order/${encodeURIComponent(ref.id)}`;
         return;
       }
       pendingKey ??= newClientKey();
@@ -980,8 +982,8 @@ function cartView(): void {
       cart = [];
       customerName = "";
       if (kiosk) return kioskPay(created);
-      saveOrder(kv, { id: created.order.id, key: created.key });
-      if (payChoice === "counter") kv.set(`ibow.counter.${created.order.id}`, "1");
+      addRef(local, { id: created.order.id, key: created.key, token: created.order.token }, today());
+      if (payChoice === "counter") local.set(`ibow.counter.${created.order.id}`, "1");
       location.hash = "#/order";
     } catch (e) {
       place.disabled = false;
@@ -1311,6 +1313,148 @@ function tokenView(token: string, huge = false): HTMLElement {
   );
 }
 
+/**
+ * All of today's orders in one request (D-107). A ref the server does not know any more is forgotten here, so a wiped
+ * database or an order past retention doesn't stay in the list; a failed request forgets nothing.
+ */
+async function fetchMine(refs: readonly TodayRef[]): Promise<CustomerOrderView[]> {
+  const r = await api<{ orders: CustomerOrderView[] }>("POST", "/api/orders/mine", {
+    body: { orders: refs.map(({ id, key }) => ({ id, key })) },
+  });
+  for (const ref of refs) if (!r.orders.some((o) => o.id === ref.id)) dropRef(local, ref.id, today());
+  return r.orders;
+}
+
+/** Puts the lines of an earlier order back in the cart, skipping what is gone or needs a choice. */
+function orderAgain(lines: readonly { itemId: string; size?: string | undefined; qty: number }[]): void {
+  let next = cart;
+  for (const l of lines) {
+    if (price(l.itemId, l.size) !== undefined && extraGroupsOf(catalog, l.itemId).every((g) => g.min === 0))
+      next = setQty(next, l.itemId, l.size, qtyOf(next, l.itemId, l.size) + l.qty, max());
+  }
+  if (next === cart) toast(t("itemGone"), "err");
+  else {
+    cart = next;
+    location.hash = "#/cart";
+  }
+}
+
+const linesText = (lines: readonly { qty: number; name: string; size?: string | undefined }[]) =>
+  lines.map((l) => `${l.qty} × ${l.name}${l.size ? ` (${l.size})` : ""}`).join(", ");
+
+/** My orders (D-107): today's orders from this phone with their live state and a running total, then "Earlier". */
+async function ordersView(): Promise<void> {
+  const gen = generation;
+  const list = h("div", { class: "my-orders", "data-testid": "my-orders" }, h("p", { class: "muted" }, t("loading")));
+  const earlier = h("div", { "data-testid": "earlier-orders" });
+  mount(
+    root,
+    h(
+      "div",
+      { class: "shell" },
+      header({ title: t("myOrders"), subtitle: t("myOrdersSub"), back: true }),
+      h("main", { class: "page" }, list, earlier),
+      h("div", {}, tabs("track")),
+    ),
+  );
+  const zone = catalog.business.timeZone;
+  const dateOf = (at: number) =>
+    new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: zone }).format(at);
+
+  const draw = (orders: CustomerOrderView[]): void => {
+    const sums = runningTotal(orders);
+    const row = (label: string, minor: number, testid: string) =>
+      h("div", { class: "bill" }, h("span", {}, label), h("b", { class: "num", "data-testid": testid }, money(minor)));
+    mount(
+      list,
+      orders.length === 0 && h("p", { class: "muted" }, t("myOrdersEmpty")),
+      ...orders.map((o) => {
+        const s = shown(o);
+        const owing = o.outstandingMinor > 0;
+        return card(
+          { class: "recent-order my-order", "data-testid": "my-order" },
+          h(
+            "a",
+            { class: "my-order-link", href: `#/order/${encodeURIComponent(o.id)}` },
+            h(
+              "div",
+              { class: "bill" },
+              h("b", { class: "num", "data-testid": "my-order-token" }, orderNumber(o.token)),
+              h(
+                "span",
+                { class: `live-pill status-${s}${settled(s) ? " done" : ""}`, "data-testid": "my-order-status" },
+                statusText(s, o.spot),
+              ),
+            ),
+            h("p", { class: "muted" }, linesText(o.lines)),
+            h(
+              "div",
+              { class: "bill" },
+              h("span", { class: "num" }, money(o.totalMinor)),
+              h(
+                "span",
+                { class: owing ? "to-pay" : "paid" },
+                owing ? t("orderToPayLine", { amount: money(o.outstandingMinor) }) : t("orderPaidLine"),
+              ),
+            ),
+            h("span", { class: "go" }, t("trackOrder"), " ›"),
+          ),
+          button({ kind: "ghost", small: true, onClick: () => orderAgain(o.lines) }, t("orderAgain")),
+        );
+      }),
+      orders.length > 0 &&
+        card(
+          { class: "my-orders-total", "data-testid": "my-orders-total" },
+          row(t("totalToday"), sums.total, "total-today"),
+          row(t("totalPaid"), sums.paid, "total-paid"),
+          row(t("totalLeft"), sums.left, "total-left"),
+        ),
+    );
+    const past = theme.features.recent ? recents().filter((r) => dayKey(r.at, zone) !== today()) : [];
+    mount(
+      earlier,
+      theme.features.recent &&
+        h(
+          "div",
+          {},
+          h("h2", { class: "section-title" }, t("earlier")),
+          past.length === 0
+            ? h("p", { class: "muted" }, t("earlierEmpty"))
+            : past.map((o) =>
+                card(
+                  { class: "recent-order", "data-testid": "earlier-order" },
+                  h(
+                    "div",
+                    { class: "bill" },
+                    h("b", {}, `${dateOf(o.at)} · ${orderNumber(o.token)}`),
+                    h("span", { class: "num" }, money(o.totalMinor)),
+                  ),
+                  h("p", { class: "muted" }, linesText(o.lines)),
+                  button({ kind: "ghost", small: true, onClick: () => orderAgain(o.lines) }, t("orderAgain")),
+                ),
+              ),
+        ),
+    );
+  };
+
+  const refresh = async (): Promise<void> => {
+    const refs = myRefs();
+    try {
+      const orders = refs.length === 0 ? [] : await fetchMine(refs);
+      if (gen === generation) draw(orders);
+    } catch (e) {
+      if (gen === generation) mount(list, h("p", { class: "error" }, failureText(e)));
+    }
+  };
+  // No polling: the list reads again when the phone comes back to this page.
+  const onShow = () => {
+    if (document.visibilityState === "visible") void refresh();
+  };
+  document.addEventListener("visibilitychange", onShow);
+  cleanup.push(() => document.removeEventListener("visibilitychange", onShow));
+  await refresh();
+}
+
 async function orderView(ref: OrderRef): Promise<void> {
   const gen = generation;
   const view = h("main", { class: "page order" }, h("p", { class: "muted" }, t("loading")));
@@ -1338,7 +1482,7 @@ async function orderView(ref: OrderRef): Promise<void> {
     ahead = snap.ahead;
   } catch (e) {
     if (gen !== generation) return;
-    if (e instanceof ApiFailure && e.status === 404) forgetOrder(kv);
+    if (e instanceof ApiFailure && e.status === 404) dropRef(local, ref.id, today());
     mount(
       view,
       h("p", { class: "error" }, e instanceof ApiFailure && e.status === 404 ? t("orderGone") : failureText(e)),
@@ -1403,7 +1547,7 @@ async function orderView(ref: OrderRef): Promise<void> {
         h("p", { class: "muted" }, t("toPay"), " ", money(order.outstandingMinor)),
       );
     }
-    if (catalog.payments.upi && kv.get(counterKey) !== "1" && order.status !== "completed") {
+    if (catalog.payments.upi && local.get(counterKey) !== "1" && order.status !== "completed") {
       return upiPanel(
         order,
         ref.key,
@@ -1412,7 +1556,7 @@ async function orderView(ref: OrderRef): Promise<void> {
           render();
         },
         () => {
-          kv.set(counterKey, "1");
+          local.set(counterKey, "1");
           render();
         },
       );
@@ -1426,7 +1570,7 @@ async function orderView(ref: OrderRef): Promise<void> {
           {
             kind: "ghost",
             onClick: () => {
-              kv.remove(counterKey);
+              local.remove(counterKey);
               render();
             },
           },
@@ -1437,7 +1581,7 @@ async function orderView(ref: OrderRef): Promise<void> {
 
   function review(): Child {
     if (order.status !== "completed") return null;
-    if (kv.get(reviewedKey) === "1") return card({}, h("p", { class: "thanks" }, t("thanksReview")));
+    if (local.get(reviewedKey) === "1") return card({}, h("p", { class: "thanks" }, t("thanksReview")));
     const error = h("p", { class: "error", role: "alert" });
     const send = button({ kind: "primary", type: "submit", disabled: rating === 0 }, t("sendReview"));
     const stars: HTMLButtonElement[] = [];
@@ -1487,7 +1631,7 @@ async function orderView(ref: OrderRef): Promise<void> {
                 return;
               }
             }
-            kv.set(reviewedKey, "1");
+            local.set(reviewedKey, "1");
             render();
           },
         },
@@ -1625,9 +1769,13 @@ async function orderView(ref: OrderRef): Promise<void> {
     const p = order.payment;
     slot(
       slots.payment,
-      [p.state, order.totalMinor, order.outstandingMinor, kv.get(counterKey) ?? "", order.status === "completed"].join(
-        "|",
-      ),
+      [
+        p.state,
+        order.totalMinor,
+        order.outstandingMinor,
+        local.get(counterKey) ?? "",
+        order.status === "completed",
+      ].join("|"),
       payment,
     );
     const editable = editableLeft() > 0;
@@ -1680,7 +1828,7 @@ async function orderView(ref: OrderRef): Promise<void> {
           ),
       ),
     );
-    slot(slots.review, `${order.status}|${kv.get(reviewedKey) ?? ""}`, review);
+    slot(slots.review, `${order.status}|${local.get(reviewedKey) ?? ""}`, review);
     messages?.update(order);
   }
 
@@ -1738,16 +1886,10 @@ async function orderView(ref: OrderRef): Promise<void> {
           slots.actions,
           slots.review,
           kiosk ? null : linkButton("#/lookup", "link", t("findToken")),
-          button(
-            {
-              kind: "link",
-              onClick: () => {
-                forgetOrder(kv);
-                location.hash = "#/";
-              },
-            },
-            t("newOrder"),
-          ),
+          myRefs().length > 1 || (theme.features.recent && recents().length > 0)
+            ? linkButton("#/orders", "link", t("myOrders"))
+            : null,
+          linkButton("#/", "link", t("orderMore")),
         ),
       ),
       tabs("track"),

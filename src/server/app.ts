@@ -100,6 +100,8 @@ export interface AppDeps {
     pinUser?: Backoff;
     /** Questions to the AI analyst per owner session. */
     ask?: Limit;
+    /** Reads of a guest's own orders (`POST /api/orders/mine`) per address. */
+    mine?: Limit;
   };
   /** The model behind the AI analyst (`src/ai`); without it AI is off and its route and script don't exist. */
   ai?: ChatModel;
@@ -178,6 +180,9 @@ function remoteAddress(c: Context): string {
   }
 }
 
+/** The most refs one `POST /api/orders/mine` takes (D-107). */
+export const MAX_MINE = 20;
+
 export function createApp(deps: AppDeps): App {
   const { config, store } = deps;
   const upi = deps.payments?.upi;
@@ -249,6 +254,7 @@ export function createApp(deps: AppDeps): App {
   }
   const sessionTtlMs = deps.sessionTtlMs ?? 12 * 60 * 60_000;
   const orderLimiter = createLimiter(deps.limits?.orderCreate ?? { max: 60, windowMs: 60_000 });
+  const mineLimiter = createLimiter(deps.limits?.mine ?? { max: 60, windowMs: 60_000 });
   const pinLimiter = createLimiter(deps.limits?.pinFailures ?? { max: 5, windowMs: 15 * 60_000 });
   const userLockout = createLockout(
     deps.limits?.pinUser ?? { max: 10, windowMs: 15 * 60_000, maxMs: 24 * 60 * 60_000 },
@@ -555,6 +561,40 @@ export function createApp(deps: AppDeps): App {
     const at = now();
     const waiting = store.waitingCompleted(at - DAY_MS - CLOSED_WINDOW_MS).filter((o) => (messagesUntil(o) ?? 0) >= at);
     return c.json({ orders: [...store.openOrders(), ...waiting].map(staffView), lastEventId: store.lastEventId() });
+  });
+
+  /**
+   * A guest's own orders in one read (D-107): each ref is an id and its key, and the customer view of every one whose
+   * key matches comes back in the order asked. A wrong or unknown ref is left out, never an error for the rest.
+   */
+  http.post("/api/orders/mine", async (c) => {
+    const raw = (await body(c)).orders;
+    if (!Array.isArray(raw) || raw.length > MAX_MINE) {
+      const found = Array.isArray(raw) ? `${raw.length} refs` : typeof raw;
+      throw new ApiError(
+        400,
+        "bad_input",
+        `expected orders to be an array of at most ${MAX_MINE} refs, found ${found}`,
+      );
+    }
+    if (!mineLimiter.hit(clientIp(c), now())) {
+      throw new ApiError(
+        429,
+        "rate_limited",
+        "expected fewer reads of your orders from this address, found too many; wait a minute",
+      );
+    }
+    const orders = [];
+    for (const r of raw) {
+      // A malformed ref is skipped like an unknown one, so one bad entry never costs the rest.
+      if (typeof r !== "object" || r === null) continue;
+      const { id, key } = r as { id?: unknown; key?: unknown };
+      if (typeof id !== "string" || id === "" || id.length > 64) continue;
+      if (typeof key !== "string" || key === "" || key.length > 200) continue;
+      const stored = store.getOrder(id);
+      if (stored !== undefined && sameSecret(key, stored.secret)) orders.push(customerView(stored.order));
+    }
+    return c.json({ orders });
   });
 
   http.get("/api/orders/:id", (c) => {

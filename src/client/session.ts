@@ -1,6 +1,7 @@
 /**
- * What the browser keeps. The `clientKey` and the order's secret key are credentials (docs/architecture.md): the
- * client key is random, and the order key lives only in memory or sessionStorage, never in a URL the page shows.
+ * What the browser keeps. The `clientKey` and each order's secret key are credentials (docs/architecture.md): the
+ * client key is random, and an order key never goes in a URL the page shows. Today's order keys live in localStorage
+ * on the guest's own phone so a closed in-app browser does not lose them (D-107); a kiosk keeps memory only.
  */
 
 /** 16 random bytes (128 bits) as base64url: the idempotency key for one order create. */
@@ -62,23 +63,79 @@ export interface OrderRef {
   key: string;
 }
 
-const ORDER = "ibow.order";
+/** An order placed from this phone: its ref, its token for the list, and the business day it belongs to. */
+export interface TodayRef extends OrderRef {
+  token: string;
+  day: string;
+}
 
-export function loadOrder(kv: KeyValue): OrderRef | undefined {
-  const raw = kv.get(ORDER);
-  if (raw === undefined) return undefined;
+/** The most orders the phone keeps; the same cap `POST /api/orders/mine` takes. */
+export const MAX_REFS = 20;
+const ORDERS = "ibow.orders";
+
+const isRef = (v: unknown): v is TodayRef => {
+  const o = v as Partial<TodayRef> | null;
+  return (
+    typeof o === "object" &&
+    o !== null &&
+    typeof o.id === "string" &&
+    typeof o.key === "string" &&
+    typeof o.token === "string" &&
+    typeof o.day === "string"
+  );
+};
+
+function readAll(kv: KeyValue): TodayRef[] {
+  const raw = kv.get(ORDERS);
+  if (raw === undefined) return [];
   try {
-    const o = JSON.parse(raw) as Partial<OrderRef>;
-    return typeof o.id === "string" && typeof o.key === "string" ? { id: o.id, key: o.key } : undefined;
+    const v = JSON.parse(raw) as unknown;
+    return Array.isArray(v) ? v.filter(isRef).map(({ id, key, token, day }) => ({ id, key, token, day })) : [];
   } catch {
-    return undefined;
+    return [];
   }
 }
 
-export function saveOrder(kv: KeyValue, ref: OrderRef): void {
-  kv.set(ORDER, JSON.stringify(ref));
+/** The per-order flags the storefront keeps beside a ref ("pay at the counter", "reviewed"); they go with it. */
+const flagKeys = (id: string) => [`ibow.counter.${id}`, `ibow.reviewed.${id}`];
+
+function forget(kv: KeyValue, refs: readonly TodayRef[]): void {
+  for (const r of refs) for (const k of flagKeys(r.id)) kv.remove(k);
 }
 
-export function forgetOrder(kv: KeyValue): void {
-  kv.remove(ORDER);
+/**
+ * Today's orders, newest first. Refs of an earlier business day are dropped for good: the trimmed list is written
+ * back and their flags removed, so a key doesn't stay on the phone past its day. A malformed store is empty.
+ */
+export function loadRefs(kv: KeyValue, today: string): TodayRef[] {
+  const all = readAll(kv);
+  const kept = all.filter((r) => r.day === today);
+  if (kept.length !== all.length) {
+    forget(
+      kv,
+      all.filter((r) => r.day !== today),
+    );
+    kv.set(ORDERS, JSON.stringify(kept));
+  }
+  return kept;
+}
+
+function store(kv: KeyValue, refs: TodayRef[]): TodayRef[] {
+  kv.set(ORDERS, JSON.stringify(refs));
+  return refs;
+}
+
+/** Adds an order as the newest of today and drops what is older than today or beyond the cap. */
+export function addRef(kv: KeyValue, ref: OrderRef & { token: string }, today: string): TodayRef[] {
+  const rest = loadRefs(kv, today).filter((r) => r.id !== ref.id);
+  return store(kv, [{ id: ref.id, key: ref.key, token: ref.token, day: today }, ...rest].slice(0, MAX_REFS));
+}
+
+/** Forgets one order (the server no longer knows it) and its flags. */
+export function dropRef(kv: KeyValue, id: string, today: string): TodayRef[] {
+  for (const k of flagKeys(id)) kv.remove(k);
+  return store(
+    kv,
+    loadRefs(kv, today).filter((r) => r.id !== id),
+  );
 }

@@ -7,7 +7,7 @@ import { eventsEn } from "../src/client/events-strings.ts";
 import { analystEn } from "../src/client/owner-ai-strings.ts";
 import { ownerEn } from "../src/client/owner-strings.ts";
 import { qrPath } from "../src/client/qr.ts";
-import { loadOrder, memoryStore, newClientKey, saveOrder } from "../src/client/session.ts";
+import { addRef, dropRef, loadRefs, MAX_REFS, memoryStore, newClientKey } from "../src/client/session.ts";
 import { staffEn } from "../src/client/staff-strings.ts";
 import { en, t } from "../src/client/strings.ts";
 import { pluralForm } from "../src/core/plural.ts";
@@ -86,13 +86,45 @@ describe("client credentials", () => {
     for (const k of keys) expect(k).toMatch(/^[A-Za-z0-9_-]{22}$/);
   });
 
-  test("an order reference round-trips and a corrupt one is ignored", () => {
+  test("today's order refs: newest first, kept across a new order, an earlier day dropped, capped", () => {
     const kv = memoryStore();
-    expect(loadOrder(kv)).toBeUndefined();
-    saveOrder(kv, { id: "o1", key: "secret" });
-    expect(loadOrder(kv)).toEqual({ id: "o1", key: "secret" });
-    kv.set("ibow.order", "{not json");
-    expect(loadOrder(kv)).toBeUndefined();
+    expect(loadRefs(kv, "2026-12-01")).toEqual([]);
+    addRef(kv, { id: "o1", key: "k1", token: "01-001" }, "2026-12-01");
+    addRef(kv, { id: "o2", key: "k2", token: "01-002" }, "2026-12-01");
+    expect(loadRefs(kv, "2026-12-01").map((r) => r.id)).toEqual(["o2", "o1"]);
+    expect(loadRefs(kv, "2026-12-01")[0]).toEqual({ id: "o2", key: "k2", token: "01-002", day: "2026-12-01" });
+    expect(loadRefs(kv, "2026-12-02")).toEqual([]);
+    addRef(kv, { id: "o3", key: "k3", token: "02-001" }, "2026-12-02");
+    expect(loadRefs(kv, "2026-12-02").map((r) => r.id)).toEqual(["o3"]);
+    dropRef(kv, "o3", "2026-12-02");
+    expect(loadRefs(kv, "2026-12-02")).toEqual([]);
+    for (let i = 0; i < MAX_REFS + 3; i++) addRef(kv, { id: `x${i}`, key: "k", token: "t" }, "2026-12-03");
+    const kept = loadRefs(kv, "2026-12-03");
+    expect(kept).toHaveLength(MAX_REFS);
+    expect(kept[0]?.id).toBe(`x${MAX_REFS + 2}`);
+  });
+
+  test("an earlier day's refs and their flags are removed from the phone, not just hidden", () => {
+    const kv = memoryStore();
+    addRef(kv, { id: "o1", key: "k1", token: "01-001" }, "2026-12-01");
+    kv.set("ibow.counter.o1", "1");
+    kv.set("ibow.reviewed.o1", "1");
+    expect(loadRefs(kv, "2026-12-02")).toEqual([]);
+    expect(JSON.parse(kv.get("ibow.orders") as string)).toEqual([]);
+    expect(kv.get("ibow.counter.o1")).toBeUndefined();
+    expect(kv.get("ibow.reviewed.o1")).toBeUndefined();
+    addRef(kv, { id: "o2", key: "k2", token: "02-001" }, "2026-12-02");
+    kv.set("ibow.counter.o2", "1");
+    dropRef(kv, "o2", "2026-12-02");
+    expect(kv.get("ibow.counter.o2")).toBeUndefined();
+  });
+
+  test("malformed stored refs are an empty list, and a bad entry is skipped", () => {
+    const kv = memoryStore();
+    kv.set("ibow.orders", "{not json");
+    expect(loadRefs(kv, "2026-12-01")).toEqual([]);
+    kv.set("ibow.orders", JSON.stringify([{ id: 1 }, { id: "o", key: "k", token: "t", day: "2026-12-01" }, null]));
+    expect(loadRefs(kv, "2026-12-01").map((r) => r.id)).toEqual(["o"]);
   });
 
   test("the order key goes in a header on fetch; only the EventSource URL carries it", () => {

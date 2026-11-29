@@ -1130,3 +1130,28 @@
   found whatever its state. A batch station has no per-order cards: the dishes of the orders found come first and their
   numbers lead the chips. A search that finds nothing says so. The control is made once per screen and placed in every
   render, so its text and its open pad survive a live update. Cost: nothing on the server.
+
+- **D-107 2026-11-29 A guest keeps every order of the day on their own phone, and reads them all in one request.** The
+  owner ordered twice from one phone and could track only the last: one ref in sessionStorage, dropped by "New order"
+  and by closing an in-app browser. The phone now keeps a list of today's refs (`id`, `key`, `token`, business day) in
+  localStorage under `ibow.orders` (`src/client/session.ts`): placing an order adds one, "Order more" removes none,
+  refs of an earlier business day are dropped on load, at most 20 are kept, and a malformed store reads as empty. A
+  kiosk uses memory only and shows no My orders. The order key may now outlive the tab because it is on the guest's own
+  phone, it opens only that one order (never staff routes, never a URL the page shows), and it is gone after the day.
+  The per-order "paying at the counter" and "reviewed" flags moved to the same store, so they survive too.
+  `POST /api/orders/mine` takes up to 20 refs and returns the customer view of each whose key matches, in the order
+  asked; a wrong or unknown ref is left out (the client then forgets it), never an error for the rest; a body over the
+  cap is a 400 that names it; it is rate-limited per address (60 a minute, `limits.mine`). My orders (`#/orders`) lists
+  token, live status, items, total and paid or to pay (paid means a person confirmed it), newest first, with a running
+  total and "Earlier" (the existing Recent list, now with dates and Order again); a track page is `#/order/<id>`. The list
+  reads on open and when the page becomes visible again; nothing polls, and the live stream stays on the one order that
+  is open. A malformed ref in the body is skipped like an unknown one (only a body that is not a list, or longer than
+  20, is a 400). Cost against a 300-order day: the list is one Worker request and no writes. Reading an order
+  (`readOrder`) takes its row, lines, status changes and payment, and a paid one its top-ups and refunds, about 6 to 10
+  rows, so a request for 20 refs reads up to about 200 rows. Worst case, 300 guests who each open it ten times are 3,000
+  requests and about 600,000 reads, roughly 12% of the 5M daily read allowance; a guest with two or three orders reads
+  15 to 30 rows a time, so the real figure is a fraction of that. CPU per request is a key compare and a view per order,
+  inside the 10 ms budget for a few orders. The menu card with several orders uses the same single request, where one
+  order used one `GET`. An order placed just before the business day ends drops off the list at the cutover, as tokens
+  restart then; the guest's track page link is gone with it. The refs of an earlier day, and the counter and reviewed
+  flags kept per order, are removed from the phone the next time it loads.
