@@ -117,6 +117,8 @@ export interface Theme {
     tiles: TileMode;
     /** A "Most loved" strip at the top of the menu: the items with a photo, best sellers first. */
     featured: boolean;
+    /** The twin's public page at `/twin` (D-125): its timeline and season; off unless the owner turns it on, on in a demo. */
+    twinPage: boolean;
   };
 }
 
@@ -142,6 +144,7 @@ export const DEFAULT_THEME: Theme = {
     cartEta: true,
     tiles: "always",
     featured: false,
+    twinPage: false,
   },
 };
 
@@ -285,7 +288,7 @@ export function parseTheme(raw: unknown, file = "theme.json"): Theme {
   }
   if (o.features !== undefined) {
     const f = obj(file, o.features, "features", Object.keys(theme.features));
-    for (const k of ["favourites", "recent", "veg", "darkToggle", "cartEta", "featured"] as const) {
+    for (const k of ["favourites", "recent", "veg", "darkToggle", "cartEta", "featured", "twinPage"] as const) {
       if (f[k] !== undefined) theme.features[k] = bool(file, f[k], `features.${k}`);
     }
     if (f.tags !== undefined) theme.features.tags = pick(file, f.tags, "features.tags", TAG_MODES);

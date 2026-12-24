@@ -7,7 +7,7 @@
 import type { EventEmitter } from "node:events";
 import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import type { Config } from "../core/config.ts";
+import type { Station } from "../core/config.ts";
 import type { Power } from "../core/levels.ts";
 import { type Order, reachesStations } from "../core/orders.ts";
 import { type Audience, viewFor } from "../core/views.ts";
@@ -15,7 +15,8 @@ import type { EventFilter, Session, Store, StoredEvent } from "../store/store.ts
 import { ApiError, type Env } from "./errors.ts";
 
 export interface StreamDeps {
-  config: Config;
+  /** The stations in force (a run-time version, D-113). */
+  stations: () => Station[];
   store: Store;
   events: EventEmitter;
   now: () => number;
@@ -76,7 +77,7 @@ export interface StreamsHandle {
 }
 
 export function registerStreams(http: Hono<Env>, deps: StreamDeps): StreamsHandle {
-  const { config, store, events } = deps;
+  const { store, events } = deps;
   /** Open streams per customer order or staff session. */
   const openStreams = new Map<string, number>();
   /** Open staff streams per user, kept in memory by the one process (or Durable Object) that holds the sockets. */
@@ -95,7 +96,7 @@ export function registerStreams(http: Hono<Env>, deps: StreamDeps): StreamsHandl
     if (kind === "station") {
       deps.requirePower(c, "orders.view");
       const stationId = c.req.param("id") ?? "";
-      if (!config.stations.some((s) => s.id === stationId)) {
+      if (!deps.stations().some((s) => s.id === stationId)) {
         throw new ApiError(404, "no_such_station", `expected a station from stations.json, found ${stationId}`);
       }
       return { kind: "station", stationId };

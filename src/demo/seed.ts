@@ -20,12 +20,15 @@ import {
   type LineRequest,
   markReady,
   markServed,
+  markStarted,
   type Order,
   orderTotal,
 } from "../core/orders.ts";
 import { claimPayment, confirmPayment, type PaymentMethod } from "../core/payments.ts";
 import { reviewOrder } from "../core/reviews.ts";
 import { dayKey } from "../core/tokens.ts";
+import { configParams, type OrderArrival, routingOf, ticketsOf } from "../sim/config-model.ts";
+import { simulate } from "../sim/model.ts";
 import type { Store } from "../store/store.ts";
 
 const MINUTE = 60_000;
@@ -47,7 +50,7 @@ const TOP_UP_DAYS = 8;
  * Relative orders per business-local hour, 07:00 to 21:59: a breakfast peak, a lunch peak, the evening rush. The profile
  * of a sample whose `rush.json` has no `hourWeights`.
  */
-const HOUR_WEIGHTS: Readonly<Record<number, number>> = {
+export const HOUR_WEIGHTS: Readonly<Record<number, number>> = {
   7: 1,
   8: 3,
   9: 4,
@@ -157,7 +160,7 @@ function prng(seed: number): () => number {
 }
 
 /** The epoch time of a business-local wall-clock time on `day` (YYYY-MM-DD) in `zone`. */
-function zonedTime(day: string, minuteOfDay: number, zone: string): number {
+export function zonedTime(day: string, minuteOfDay: number, zone: string): number {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   const wall = Date.UTC(y, m - 1, d, 0, minuteOfDay);
   const offset = (at: number) => {
@@ -181,7 +184,9 @@ function zonedTime(day: string, minuteOfDay: number, zone: string): number {
   return wall - offset(first);
 }
 
-type Slot = { at: number; o: DemoRush["orders"][number] };
+/** When a station started, finished and handed over its part of an order, as the station model queued it. */
+type Times = { startedAt: number; readyAt: number; servedAt: number };
+type Slot = { at: number; o: DemoRush["orders"][number]; times: Map<string, Times> };
 
 /**
  * One business day's order times and baskets, from a random stream of that day alone: the same day always gets the same
@@ -199,10 +204,26 @@ function daySlots(input: DemoSeedInput, day: string): Slot[] {
     const count = Math.round(((size * weight) / weightSum) * (0.85 + 0.3 * rand()));
     for (let i = 0; i < count; i++) {
       const at = zonedTime(day, hour * 60 + from, config.business.timeZone) + Math.floor(rand() * (to - from) * MINUTE);
-      slots.push({ at, o: rush.orders[Math.floor(rand() * rush.orders.length)] as Slot["o"] });
+      slots.push({ at, o: rush.orders[Math.floor(rand() * rush.orders.length)] as Slot["o"], times: new Map() });
     }
   }
-  return slots.sort((a, b) => a.at - b.at);
+  slots.sort((a, b) => a.at - b.at);
+  // The whole day goes through the station model at once (D-121), so each station's start, ready and served times come
+  // from its queue: rushes wait. A later order never moves an earlier one, so a top-up sees the times a seed placed.
+  const orders: OrderArrival[] = slots.map((s, i) => ({
+    orderId: String(i),
+    placedAt: s.at,
+    items: s.o.lines.map((l) => ({ item: l.itemId, qty: l.qty })),
+  }));
+  const day0 = simulate(ticketsOf(orders, routingOf(config)), configParams(config), Number(day.replaceAll("-", "")));
+  for (const t of day0.tickets) {
+    (slots[Number(t.orderId)] as Slot).times.set(t.station, {
+      startedAt: t.startedAt,
+      readyAt: t.readyAt,
+      servedAt: t.servedAt,
+    });
+  }
+  return slots;
 }
 
 /** The room spots of the business, in `spots.json` order; none without a room zone. */
@@ -225,7 +246,7 @@ function place(
   const zone = config.business.timeZone;
   const recent = opts.today ? slots.filter((p) => p.at > now - OPEN_WINDOW).slice(-MAX_OPEN) : [];
   let open = 0;
-  slots.forEach(({ at, o }, i) => {
+  slots.forEach(({ at, o, times }, i) => {
     const fromEnd = slots.length - i;
     const stage = fromEnd > recent.length ? "done" : fromEnd > PENDING ? "preparing" : "pending";
     const room = stage === "done" ? opts.rooms.get(i) : undefined;
@@ -259,25 +280,37 @@ function place(
     } else {
       // A room's order is carried up and stays on its bill; every other one is paid at the counter.
       const paid = { by: "counter", method, amountMinor, now: at + 20_000 };
-      order = advanceStatus(
-        room === undefined ? { ...order, payment: confirmPayment(order.payment, paid) } : order,
-        at + 40_000,
-      );
+      if (room === undefined) order = { ...order, payment: confirmPayment(order.payment, paid) };
       const stations = [...new Set(order.lines.map((l) => l.stationId))];
-      // A dish waits a minute or three at the pass before it is carried out.
-      const readyAt = at + (2 + Math.floor(rand() * 3)) * MINUTE;
-      // Some stations have finished their part of an order being prepared; all have for one collected.
+      // Times come from the station model's queue; nothing is stamped after the demo's start. A start moves the order to
+      // preparing (D-108); one still waiting for every station stays pending, as a queued order does.
+      const cap = now - 10_000;
+      const timesAt = (s: string): Times => {
+        const t = times.get(s);
+        if (t === undefined)
+          throw new Error(`seedDemo: expected modelled times for station ${s} on order ${id}, found none`);
+        return t;
+      };
+      const linesOf = (s: string) => order.lines.flatMap((l, idx) => (l.stationId === s ? [idx] : []));
+      // In the order they happened: every start, every ready, then each station's hand-over, the last one closing it.
       for (const s of stations) {
-        if (stage === "done" || rand() < 0.4) {
-          const lines = order.lines.flatMap((l, idx) => (l.stationId === s ? [idx] : []));
-          order = markReady(order, s, lines, readyAt);
+        const t = timesAt(s);
+        if (stage === "done" || t.startedAt <= cap)
+          order = markStarted(order, s, linesOf(s), Math.min(t.startedAt, cap));
+      }
+      for (const s of stations) {
+        const t = timesAt(s);
+        if (stage === "done" || t.readyAt <= cap) order = markReady(order, s, linesOf(s), Math.min(t.readyAt, cap));
+      }
+      let collected = at;
+      if (stage === "done") {
+        for (const s of [...stations].sort((x, y) => timesAt(x).servedAt - timesAt(y).servedAt)) {
+          const servedAt = Math.min(timesAt(s).servedAt, cap);
+          for (const idx of linesOf(s)) order = markServed(order, idx, servedAt);
+          collected = Math.max(collected, servedAt);
         }
       }
       if (stage === "done") {
-        const collected = Math.min(at + (5 + Math.floor(rand() * 6)) * MINUTE, now - 10_000);
-        order.lines.forEach((_, idx) => {
-          order = markServed(order, idx, collected);
-        });
         // Handed over and paid (or on a room bill) already closes it (D-097); an unpaid one is closed by the counter.
         if (order.status !== "completed") order = advanceStatus(order, collected);
         last = collected;

@@ -20,6 +20,7 @@ import { eventsBody } from "./events-editor.ts";
 import { te } from "./events-strings.ts";
 import { followStream, type OrderEvent } from "./live.ts";
 import { appearanceView } from "./owner-appearance.ts";
+import { proposalsView } from "./owner-proposals.ts";
 import { spotsView } from "./owner-spots.ts";
 import { t, tn } from "./owner-strings.ts";
 import {
@@ -110,6 +111,7 @@ function page(...children: Child[]): void {
     ["#/events", t("navEvents"), "party_popper"],
     ...((catalog.zones?.length ?? 0) > 0 ? ([["#/spots", t("navSpots"), "ticket"]] as [string, string, string][]) : []),
     ["#/appearance", t("navAppearance"), "sparkles"],
+    ["#/proposals", t("navProposals"), "thinking_face"],
   ];
   mount(
     root,
@@ -862,6 +864,25 @@ async function items(): Promise<void> {
   );
 }
 
+/** Proposals and the menu's versions (D-116, D-113): their own module, given what it needs from here. */
+function proposalsTab(): Promise<void> {
+  const gen = generation;
+  const names = () => new Map(catalog.categories.flatMap((c) => c.items.map((i) => [i.id, i.name] as const)));
+  return proposalsView({
+    page,
+    t,
+    tn,
+    failureText,
+    itemName: (id) => names().get(id) ?? id,
+    categoryName: (id) => catalog.categories.find((c) => c.id === id)?.name ?? id,
+    when: (at) => `${date(at)} ${clock(at)}`,
+    refreshCatalog: async () => {
+      catalog = await api<OwnerCatalog>("GET", "/api/catalog");
+    },
+    current: () => gen === generation,
+  });
+}
+
 // ── Staff ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function roleText(role: StaffRole): string {
@@ -1016,7 +1037,9 @@ function route(): void {
                 ? spotsView(page, catalog.business.name, catalog.zones ?? [], t)
                 : hash === "#/appearance"
                   ? appearanceView(page, failureText)
-                  : today();
+                  : hash === "#/proposals"
+                    ? proposalsTab()
+                    : today();
   run.catch(failed);
 }
 

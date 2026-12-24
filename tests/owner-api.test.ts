@@ -89,6 +89,14 @@ describe("availability", () => {
     expect(withAvailability(config, new Map())).toBe(config);
   });
 
+  test("a switched item leaves the catalog's extras and filters in place, so the storefront keeps its options", () => {
+    const garden = loadSample("garden-cafe");
+    const first = garden.catalog.categories[0]?.items[0]?.id as string;
+    const off = withAvailability(garden, new Map([[first, false]]));
+    expect(off.catalog.extras).toEqual(garden.catalog.extras);
+    expect(off.catalog.filters).toEqual(garden.catalog.filters);
+  });
+
   test("the owner switches an item off and on; the catalog and new orders follow at once and after a restart", async () => {
     boot();
     const owner = await login("owner", OWNER_PIN);

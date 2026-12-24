@@ -108,7 +108,12 @@ export interface ThemeHandle {
   /** The features in force: the config's, with the owner's saved changes. */
   features(): Theme["features"];
   /** Flips one feature through the Appearance override, audited like any save (D-075). */
-  setFeature(name: string, value: FlagValue, by: Session): void;
+  setFeature(
+    name: string,
+    value: FlagValue,
+    by: Pick<Session, "user" | "role">,
+    note?: { why?: string; proposal?: number },
+  ): void;
 }
 
 export function registerTheme(http: Hono<Env>, deps: ThemeDeps): ThemeHandle {
@@ -206,11 +211,15 @@ export function registerTheme(http: Hono<Env>, deps: ThemeDeps): ThemeHandle {
     return s;
   }
   /** Every change to the features is written to the flag audit: who, when, from what to what. */
-  const audited = (by: Session, change: () => void): void => {
+  const audited = (
+    by: Pick<Session, "user" | "role">,
+    change: () => void,
+    note?: { why?: string; proposal?: number },
+  ): void => {
     const before = effective.features;
     change();
     const changes = diffFeatures(before, effective.features);
-    if (changes.length > 0) store.auditFlags(changes, by.user, by.role, deps.now());
+    if (changes.length > 0) store.auditFlags(changes, by.user, by.role, deps.now(), note);
   };
   const state = () => ({
     base: look.theme,
@@ -259,7 +268,7 @@ export function registerTheme(http: Hono<Env>, deps: ThemeDeps): ThemeHandle {
   return {
     headerColor: () => effective.colors.header,
     features: () => effective.features,
-    setFeature(name, value, by) {
+    setFeature(name, value, by, note) {
       const stored = store.themeOverride();
       const base = stored === undefined ? {} : (JSON.parse(stored) as { features?: Record<string, unknown> });
       const next = { ...base, features: { ...(base.features ?? {}), [name]: value } };
@@ -269,10 +278,14 @@ export function registerTheme(http: Hono<Env>, deps: ThemeDeps): ThemeHandle {
         if (e instanceof ConfigError) throw new ApiError(400, "bad_theme", e.message);
         throw e;
       }
-      audited(by, () => {
-        store.setThemeOverride(JSON.stringify(next));
-        refresh();
-      });
+      audited(
+        by,
+        () => {
+          store.setThemeOverride(JSON.stringify(next));
+          refresh();
+        },
+        note,
+      );
       figures = compute();
     },
   };

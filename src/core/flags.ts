@@ -69,6 +69,7 @@ const LOOK_WHAT: Record<string, string> = {
   cartEta: "A typical wait time in the cart",
   tiles: "Item cards: always a tile, or a picture only where there is a photo",
   featured: "A Most loved strip at the top of the menu",
+  twinPage: "The twin's public page at /twin: what it noticed, proposed, predicted and measured",
 };
 
 /** The look flags of a theme: one per feature, named `features.<name>`. */

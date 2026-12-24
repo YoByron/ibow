@@ -32,7 +32,7 @@ directory = "./dist/client"
 binding = "ASSETS"
 # Static files are free and never run the Worker. These run it: the API, and the pages that depend on configuration.
 # tests/support/worker.ts lists the same paths; a test keeps the two equal.
-run_worker_first = ["/api/*", "/theme.css", "/media/*", "/manifest.webmanifest", "/owner", "/owner-ai.js", "/showcase*"]
+run_worker_first = ["/api/*", "/theme.css", "/media/*", "/manifest.webmanifest", "/owner", "/owner-ai.js", "/showcase*", "/twin*"]
 
 [[durable_objects.bindings]]
 name = "INSTALL"

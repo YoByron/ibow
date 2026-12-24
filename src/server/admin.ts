@@ -5,7 +5,7 @@
  */
 
 import type { Context, Hono } from "hono";
-import type { Config, Zone } from "../core/config.ts";
+import type { Config, Station, Zone } from "../core/config.ts";
 import {
   checkFlag,
   type FlagDef,
@@ -63,6 +63,8 @@ export function systemFlags(
 
 export interface AdminDeps {
   config: Config;
+  /** The stations in force (a run-time version, D-113). */
+  stations: () => Station[];
   /** The zones in force: spots.json's, or the owner's edited tables with spots.json's rooms (D-102). */
   zones: () => Zone[];
   store: Store;
@@ -78,14 +80,28 @@ export interface AdminDeps {
   theme: {
     features(): Theme["features"];
     /** Sets one feature through the Appearance override, auditing it. */
-    setFeature(name: string, value: FlagValue, by: Session): void;
+    setFeature(name: string, value: FlagValue, by: Pick<Session, "user" | "role">, note?: FlagNote): void;
   };
   telemetry: Telemetry;
 }
 
 const AUDIT_SHOWN = 50;
 
-export function registerAdmin(http: Hono<Env>, deps: AdminDeps): void {
+/** Why a flag moved and which proposal moved it, for the audit trail (D-114). */
+export interface FlagNote {
+  why?: string;
+  proposal?: number;
+}
+
+/** The flags as the proposals see them: their definitions, their values in force, and the one way to set one. */
+export interface AdminHandle {
+  defs(): FlagDef[];
+  value(key: string): FlagValue;
+  /** Sets a flag the way the switches screen does, audited; the caller has checked the value and the power. */
+  set(key: string, value: FlagValue, by: Pick<Session, "user" | "role">, note?: FlagNote): void;
+}
+
+export function registerAdmin(http: Hono<Env>, deps: AdminDeps): AdminHandle {
   const { store } = deps;
 
   function defs(): FlagDef[] {
@@ -150,21 +166,26 @@ export function registerAdmin(http: Hono<Env>, deps: AdminDeps): void {
     } catch {
       throw new ApiError(400, "bad_json", "expected a JSON body, found something that does not parse");
     }
-    const value = checkFlag(def, input.object(raw).value);
-    if (def.scope === "look") deps.theme.setFeature(key.slice("features.".length), value, s);
+    setFlag(def, checkFlag(def, input.object(raw).value), s);
+    return c.json({ key, value: currentValue(def) });
+  });
+
+  function setFlag(def: FlagDef, value: FlagValue, by: Pick<Session, "user" | "role">, note: FlagNote = {}): void {
+    const { key } = def;
+    if (def.scope === "look") deps.theme.setFeature(key.slice("features.".length), value, by, note);
     else {
       const changed = store.setFlag({
         key,
         value,
         from: deps.system.value(key),
-        by: s.user,
-        level: s.role,
+        by: by.user,
+        level: by.role,
         at: deps.now(),
+        ...note,
       });
       if (changed !== undefined) deps.system.set(key, value);
     }
-    return c.json({ key, value: currentValue(def) });
-  });
+  }
 
   http.get("/api/admin/health", (c) => {
     deps.requirePower(c, "telemetry");
@@ -180,7 +201,7 @@ export function registerAdmin(http: Hono<Env>, deps: AdminDeps): void {
   http.get("/api/hub", (c) => {
     // Built per request: the owner may add or delete every table section at run time (D-102).
     const all = hubLinks({
-      stations: deps.config.stations,
+      stations: deps.stations(),
       hasSpots: deps.zones().length > 0,
       hasRooms: deps.config.zones.some((z) => z.kind === "room"),
       ai: deps.aiConfigured,
@@ -197,6 +218,20 @@ export function registerAdmin(http: Hono<Env>, deps: AdminDeps): void {
       })),
     });
   });
+
+  return {
+    defs,
+    value: (key) => {
+      const def = defs().find((d) => d.key === key);
+      if (def === undefined) throw new FlagError("no_such_flag", `expected a flag key, found ${key}`);
+      return currentValue(def);
+    },
+    set(key, value, by, note) {
+      const def = defs().find((d) => d.key === key);
+      if (def === undefined) throw new FlagError("no_such_flag", `expected a flag key, found ${key}`);
+      setFlag(def, value, by, note);
+    },
+  };
 }
 
 export { FlagError };

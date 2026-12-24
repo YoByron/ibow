@@ -5,6 +5,7 @@
  */
 
 import type { MiddlewareHandler } from "hono";
+import { routePath } from "hono/route";
 import { type Health, HOUR_MS, type HourCount, healthFrom, hourOf } from "../core/health.ts";
 import type { Store } from "../store/store.ts";
 import type { Env } from "./errors.ts";
@@ -105,7 +106,7 @@ export function createTelemetry(deps: TelemetryDeps): Telemetry {
       if (hourOf(at) !== hour) flush(true);
       requests++;
       if (failed) errors++;
-      const name = routeName(c.req.method, c.req.routePath);
+      const name = routeName(c.req.method, routePath(c, -1));
       const ms = Math.round(performance.now() - start);
       const r = routes[name] ?? { n: 0, totalMs: 0, maxMs: 0 };
       routes[name] = { n: r.n + 1, totalMs: r.totalMs + ms, maxMs: Math.max(r.maxMs, ms) };

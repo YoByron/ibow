@@ -19,7 +19,8 @@
               "price": 375
             }
           ],
-          "description": "A short, strong shot pulled to order."
+          "description": "A short, strong shot pulled to order.",
+          "prepSeconds": 40
         },
         {
           "id": "americano",
@@ -39,7 +40,8 @@
               "price": 425
             }
           ],
-          "description": "Espresso lengthened with hot water."
+          "description": "Espresso lengthened with hot water.",
+          "prepSeconds": 60
         },
         {
           "id": "cappuccino",
@@ -59,7 +61,8 @@
               "price": 500
             }
           ],
-          "description": "Equal parts espresso, steamed milk and foam."
+          "description": "Equal parts espresso, steamed milk and foam.",
+          "prepSeconds": 90
         },
         {
           "id": "latte",
@@ -79,7 +82,8 @@
               "price": 525
             }
           ],
-          "description": "Espresso under steamed milk with a thin foam."
+          "description": "Espresso under steamed milk with a thin foam.",
+          "prepSeconds": 90
         }
       ]
     },
@@ -102,7 +106,8 @@
               "price": 400
             }
           ],
-          "description": "Dark chocolate melted into steamed milk."
+          "description": "Dark chocolate melted into steamed milk.",
+          "prepSeconds": 90
         },
         {
           "id": "iced-tea",
@@ -118,7 +123,8 @@
               "price": 350
             }
           ],
-          "description": "Black tea brewed strong and served over ice."
+          "description": "Black tea brewed strong and served over ice.",
+          "prepSeconds": 45
         }
       ]
     }

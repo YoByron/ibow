@@ -1,11 +1,19 @@
 [
-  { "id": "front-desk", "name": "Front Desk", "categories": ["quick-services"], "speak": true, "print": null },
+  {
+    "id": "front-desk",
+    "name": "Front Desk",
+    "categories": ["quick-services"],
+    "speak": true,
+    "print": null,
+    "staff": 2
+  },
   {
     "id": "workshop",
     "name": "Workshop",
     "categories": ["repairs"],
     "view": "jobs",
     "speak": true,
-    "print": "ticket-80mm"
+    "print": "ticket-80mm",
+    "staff": 3
   }
 ]

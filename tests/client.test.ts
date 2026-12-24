@@ -10,6 +10,7 @@ import { qrPath } from "../src/client/qr.ts";
 import { addRef, dropRef, loadRefs, MAX_REFS, memoryStore, newClientKey } from "../src/client/session.ts";
 import { staffEn } from "../src/client/staff-strings.ts";
 import { en, t } from "../src/client/strings.ts";
+import { twinEn } from "../src/client/twin-strings.ts";
 import { pluralForm } from "../src/core/plural.ts";
 import { loadSample } from "./support/samples.ts";
 
@@ -157,7 +158,13 @@ describe("strings and rendering", () => {
       "staff-sections.ts",
       "staff-thread.ts",
     ]);
-    const ownerFiles = new Set(["owner.ts", "owner-view.ts", "owner-appearance.ts", "owner-spots.ts"]);
+    const ownerFiles = new Set([
+      "owner.ts",
+      "owner-view.ts",
+      "owner-appearance.ts",
+      "owner-spots.ts",
+      "owner-proposals.ts",
+    ]);
     const owner = keysIn(
       files
         .filter(({ file }) => ownerFiles.has(file))
@@ -182,11 +189,14 @@ describe("strings and rendering", () => {
     const admin = keysIn(files.find(({ file }) => file === "admin.ts")?.src ?? "");
     for (const key of admin) expect(Object.keys(adminEn), `missing admin string ${key}`).toContain(key);
     for (const key of Object.keys(adminEn)) expect(admin.has(baseKey(key)), `unused admin string ${key}`).toBe(true);
+    // The twin's public page (D-125) has its own table too.
+    const twin = keysIn(files.find(({ file }) => file === "twin.ts")?.src ?? "");
+    for (const key of twin) expect(Object.keys(twinEn), `missing twin string ${key}`).toContain(key);
+    for (const key of Object.keys(twinEn)) expect(twin.has(baseKey(key)), `unused twin string ${key}`).toBe(true);
+    const own = new Set(["owner-ai.ts", "admin.ts", "twin.ts"]);
     const store = keysIn(
       files
-        .filter(
-          ({ file }) => !staffFiles.has(file) && !ownerFiles.has(file) && file !== "owner-ai.ts" && file !== "admin.ts",
-        )
+        .filter(({ file }) => !staffFiles.has(file) && !ownerFiles.has(file) && !own.has(file))
         .map(({ src }) => src)
         .join("\n"),
     );

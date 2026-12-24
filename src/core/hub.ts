@@ -148,6 +148,13 @@ export function hubLinks(input: HubInput): HubLink[] {
       ? [owner("spots", "spots", "Spots and QR sheet", "Where customers sit, and a printable QR for each", "look.edit")]
       : []),
     owner("appearance", "appearance", "Appearance", "Colours, header, logo and the look's switches", "look.edit"),
+    owner(
+      "proposals",
+      "proposals",
+      "Proposals",
+      "Changes your analyst or manager suggested, to approve, reject or revert; the menu's versions",
+      "proposals.decide",
+    ),
     {
       id: "health",
       href: "/admin#/health",

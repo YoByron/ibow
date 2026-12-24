@@ -1,4 +1,5 @@
 /* The owner's dashboard only, on top of style.css and staff.css. Tokens only. */
+@import "./ui/forecast.css";
 
 /* all four bundled typefaces, so the Appearance preview can show any of them */
 @font-face{font-family:"ibow-fraunces";src:url(/assets/fonts/fraunces.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -47,3 +48,14 @@ mark.unbacked{background:var(--warn-soft);color:var(--warn-text);border-radius:4
 .spot-grid b{font-weight:600}
 .spot-grid li{display:flex;flex-direction:column;gap:4px}
 .spot-grid small{font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Proposals (D-116): one card per change, its actions in thumb reach. */
+.proposals{display:grid;gap:var(--sp-3)}
+.proposal p{margin:var(--sp-1) 0}
+.proposal ul{margin:var(--sp-1) 0;font-size:13.5px}
+.proposal .row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between}
+.proposal .actions{justify-content:flex-start;margin-top:var(--sp-2)}
+.proposal .actions .btn{min-height:44px}
+/* staff.css paints `.row>button` grey; a primary action keeps its own colours */
+.proposal .actions .btn-primary{background:var(--primary);color:var(--on-primary)}
+.proposal .rehearsal{margin-top:var(--sp-2)}
+.proposal .rehearsal h3{margin:0;font-size:14px;letter-spacing:.02em}

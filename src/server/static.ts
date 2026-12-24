@@ -13,6 +13,7 @@ import {
   contentSecurityPolicy,
   DEFAULT_THEME_COLOR,
   fileHeaders,
+  isTwinPath,
   manifest,
   withAnalystScript,
 } from "./page.ts";
@@ -41,6 +42,7 @@ const TYPES: Record<string, string> = {
   ".gif": "image/gif",
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
 };
 /** Short paths of the pages: the storefront, the staff screens (counter and stations) and the owner's dashboard. */
@@ -50,8 +52,9 @@ const PAGES: Readonly<Record<string, string>> = {
   "/owner": "/owner.html",
   "/admin": "/admin.html",
   "/showcase": "/showcase.html",
+  "/twin": "/twin.html",
 };
-const COMPRESS = new Set([".html", ".js", ".css", ".webmanifest", ".svg"]);
+const COMPRESS = new Set([".html", ".js", ".css", ".webmanifest", ".svg", ".json"]);
 
 /** The file operations loadClient uses; a test replaces them to make a file vanish mid-walk. */
 export interface ClientFs {
@@ -139,6 +142,8 @@ export function registerClient<E extends Env>(
     themeColor?: () => string;
     /** Whether `/showcase` and its files are served now (a demo, `showcase: true` in business.json, or the admin's switch); otherwise 404 (D-055, D-075). */
     showcase?: () => boolean;
+    /** Whether `/twin` and its files are served now (`features.twinPage`); otherwise 404 (D-125). */
+    twin?: () => boolean;
   },
 ): void {
   const all = new Map(client.files);
@@ -175,6 +180,7 @@ export function registerClient<E extends Env>(
     const base = all.get(path);
     if (base === undefined || path.startsWith("/api/")) return next();
     if (isShowcase(path) && !(opts.showcase?.() ?? false)) return next();
+    if (isTwinPath(path) && !(opts.twin?.() ?? false)) return next();
     const file = base.type.startsWith("text/html") || path === "/manifest.webmanifest" ? themed(path, base) : base;
     const headers: Record<string, string> = {
       "content-type": file.type,

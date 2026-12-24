@@ -44,12 +44,7 @@ export type Payment =
 export const UNPAID: Payment = Object.freeze({ state: "unpaid" });
 
 export type PaymentErrorCode =
-  | "bad_amount"
-  | "over_refund"
-  | "bad_state"
-  | "no_staff"
-  | "bad_vpa"
-  | "unsupported_currency";
+  "bad_amount" | "over_refund" | "bad_state" | "no_staff" | "bad_vpa" | "unsupported_currency";
 
 export class PaymentError extends Error {
   readonly code: PaymentErrorCode;

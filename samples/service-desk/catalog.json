@@ -8,22 +8,26 @@
         {
           "id": "screen-guard-fitting",
           "name": "Screen Guard Fitting",
-          "price": 4000
+          "price": 4000,
+          "prepSeconds": 600
         },
         {
           "id": "phone-cleaning",
           "name": "Phone Cleaning",
-          "price": 2500
+          "price": 2500,
+          "prepSeconds": 300
         },
         {
           "id": "data-transfer",
           "name": "Data Transfer",
-          "price": 7500
+          "price": 7500,
+          "prepSeconds": 1200
         },
         {
           "id": "document-printing",
           "name": "Document Printing",
-          "price": 150
+          "price": 150,
+          "prepSeconds": 180
         }
       ]
     },
@@ -44,7 +48,8 @@
               "size": "Express",
               "price": 55000
             }
-          ]
+          ],
+          "prepSeconds": 2700
         },
         {
           "id": "battery-replacement",
@@ -58,17 +63,20 @@
               "size": "Express",
               "price": 32000
             }
-          ]
+          ],
+          "prepSeconds": 1800
         },
         {
           "id": "charging-port-repair",
           "name": "Charging Port Repair",
-          "price": 15000
+          "price": 15000,
+          "prepSeconds": 2400
         },
         {
           "id": "water-damage-check",
           "name": "Water Damage Check",
-          "price": 9000
+          "price": 9000,
+          "prepSeconds": 1500
         }
       ]
     }

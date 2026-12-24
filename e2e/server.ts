@@ -13,6 +13,8 @@ export const OWNER_PIN = "908172";
 
 export interface RunningServer {
   base: string;
+  /** The install's database file, for a test that seeds what only the engine writes (a rehearsal, a measure). */
+  database: string;
   /** Logs in as the owner (a staff session) and calls the staff API, as the counter screen will. */
   staff(method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }>;
   stop(): Promise<void>;
@@ -78,6 +80,7 @@ export async function startServer(sample: string, env: Record<string, string> = 
 
   return {
     base,
+    database: join(dataDir, "ibow.db"),
     async staff(method, path, body) {
       if (cookie === undefined) {
         const login = await call("POST", "/api/login", { user: "owner", pin: OWNER_PIN });

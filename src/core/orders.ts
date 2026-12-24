@@ -42,6 +42,11 @@ export interface OrderLine {
   served: boolean;
   /** The station has it ready to hand over; serving it is still the counter's step. */
   ready: boolean;
+  /**
+   * When work on it started (a station's tap, or the counter's "Start preparing"): set once, never moved back (D-108).
+   * Ordered to started is the line's queue time, started to ready its work time. Never shown to the guest.
+   */
+  startedAt?: number;
   /** When the station marked it ready, and when it was handed over: their gap is the wait a ready dish spends cooling. */
   readyAt?: number;
   servedAt?: number;
@@ -283,11 +288,44 @@ export function orderTotal(order: Order): number {
   return order.lines.reduce((sum, l) => sum + l.unitMinor * l.qty, 0);
 }
 
-/** pending → preparing → completed. */
+/**
+ * pending → preparing → completed. "Start preparing" (pending to preparing) also starts every line not yet started,
+ * ready or served (D-108); completing starts none.
+ */
 export function advanceStatus(order: Order, now: number): Order {
   const to = NEXT[order.status];
   if (to === null) throw new OrderError("bad_transition", "a pending or preparing order", order.status);
-  return { ...order, status: to, history: [...order.history, { from: order.status, to, at: now }] };
+  const lines =
+    to === "preparing" ? order.lines.map((l) => (startable(l) ? { ...l, startedAt: now } : l)) : order.lines;
+  return { ...order, lines, status: to, history: [...order.history, { from: order.status, to, at: now }] };
+}
+
+/** A line work can start on: not started, ready or handed over yet. */
+const startable = (l: OrderLine): boolean => l.startedAt === undefined && !l.ready && !l.served;
+
+/**
+ * A station starts work on some of its own lines (D-108). Each line's `startedAt` is set once: a line already started,
+ * ready or served, and every line of a completed order, is left as it is, and the same order comes back when nothing
+ * changed. Like ready, a start moves a pending order to preparing (D-097).
+ */
+export function markStarted(order: Order, stationId: string, lineIndexes: readonly number[], now?: number): Order {
+  const marks = new Set<number>();
+  for (const i of lineIndexes) {
+    const line = Number.isInteger(i) ? order.lines[i] : undefined;
+    if (line === undefined) {
+      throw new OrderError("no_such_line", `a line index below ${order.lines.length}`, String(i));
+    }
+    if (line.stationId !== stationId) {
+      throw new OrderError("wrong_station", `a line of station ${stationId}`, `line ${i} of station ${line.stationId}`);
+    }
+    if (startable(line) && order.status !== "completed") marks.add(i);
+  }
+  if (marks.size === 0 || now === undefined) return order;
+  const started: Order = {
+    ...order,
+    lines: order.lines.map((l, i) => (marks.has(i) ? { ...l, startedAt: now } : l)),
+  };
+  return started.status === "pending" ? withStatus(started, "preparing", now) : started;
 }
 
 /** Reverts the latest status change if it happened within the undo window. */

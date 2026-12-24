@@ -20,6 +20,7 @@ import {
 import { majorAmount } from "../core/money.ts";
 import { checkAnswer } from "./grounding.ts";
 import type { ChatModel } from "./model.ts";
+import { PROPOSE_RULE, type ReadProposal, type Refused, readProposals } from "./proposals.ts";
 
 export type FigureUnit = "orders" | "units" | "money" | "percent" | "hour" | "date" | "text";
 
@@ -254,6 +255,9 @@ export const ANALYST_SYSTEM = [
   "5. At most four short sentences, plain text, no markdown, in the language of the question.",
 ].join("\n");
 
+/** The instructions when the owner asks for proposals too (D-117): the same, and how to propose. */
+export const PROPOSING_SYSTEM = `${ANALYST_SYSTEM}\n${PROPOSE_RULE}`;
+
 /**
  * The user message: one header line, then one line per figure (`key | meaning | value`), then the question. Plain
  * lines, not JSON, and without the attributes only the number check reads: about half the size, which matters for a
@@ -269,12 +273,28 @@ export function analystPrompt(question: string, ctx: AnalystContext): string {
   ].join("\n");
 }
 
-/** One question to the model over `ctx`; throws `AiError` when the model fails. */
-export async function ask(model: ChatModel, question: string, ctx: AnalystContext): Promise<Answer> {
+/**
+ * One question to the model over `ctx`; throws `AiError` when the model fails. The answer is checked (D-027). With
+ * `propose`, the model is told how to propose; any `PROPOSE` lines are taken out of the answer, and those whose reasons
+ * hold up are returned beside it (D-117). Without it, every such line is taken out and refused, backed or not.
+ */
+export async function ask(
+  model: ChatModel,
+  question: string,
+  ctx: AnalystContext,
+  opts: { propose?: boolean } = {},
+): Promise<Answer & { proposals: ReadProposal[]; refused: Refused[] }> {
   const reply = await model.complete({
-    system: ANALYST_SYSTEM,
+    system: opts.propose === true ? PROPOSING_SYSTEM : ANALYST_SYSTEM,
     user: analystPrompt(question, ctx),
     maxTokens: MAX_ANSWER_TOKENS,
   });
-  return checkAnswer(reply.slice(0, MAX_ANSWER_CHARS), ctx);
+  const read = readProposals(reply.slice(0, MAX_ANSWER_CHARS), ctx);
+  if (opts.propose === true)
+    return { ...checkAnswer(read.text, ctx), proposals: read.proposals, refused: read.refused };
+  const unasked = read.proposals.map((p) => ({
+    line: JSON.stringify(p.change).slice(0, 200),
+    reason: "expected proposals only when the owner asks for them, found one in a plain answer; dropped",
+  }));
+  return { ...checkAnswer(read.text, ctx), proposals: [], refused: [...read.refused, ...unasked] };
 }

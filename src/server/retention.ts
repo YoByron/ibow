@@ -15,6 +15,8 @@ export interface RetentionOptions {
   /** Days before names, review text and notes go; a function so the admin's switch applies at the next pass. */
   days: number | (() => number);
   now: () => number;
+  /** Days the operational log keeps its facts (D-109); without it the log is not pruned here. */
+  oplogDays?: number;
   /** The business's time zone, so finished days can be totalled; without it only retention and pruning run. */
   timeZone?: string;
   /** Default one hour. */
@@ -28,6 +30,7 @@ export function startRetention(opts: RetentionOptions): () => void {
     const days = typeof opts.days === "function" ? opts.days() : opts.days;
     const result = opts.store.forgetCustomers(opts.now() - days * DAY_MS);
     opts.store.pruneEvents(opts.now() - EVENT_WINDOW_MS);
+    if (opts.oplogDays !== undefined) opts.store.pruneOplog(opts.now() - opts.oplogDays * DAY_MS);
     // Every finished day not yet totalled, oldest first (D-044); a Node process can afford all of them at once.
     if (opts.timeZone !== undefined) {
       const today = localTime(opts.now(), opts.timeZone).day;

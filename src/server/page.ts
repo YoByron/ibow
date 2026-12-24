@@ -65,3 +65,7 @@ export function withAnalystScript(html: string): string {
   if (!html.includes("</head>")) throw new Error("ibow: expected </head> in the built owner.html, found none");
   return html.replace("</head>", `<script src="${ANALYST_SCRIPT}" defer></script></head>`);
 }
+
+/** The twin's page and everything it loads, its season report included (D-125): served only while `features.twinPage` is on. */
+export const isTwinPath = (path: string): boolean =>
+  path === "/twin" || path.startsWith("/twin.") || path.startsWith("/twin/");

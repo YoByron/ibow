@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**/*.ts", "**/*.js", "**/*.mjs", "**/*.json", "!**/package-lock.json", "!samples/**/rush.json"]
+    "includes": [
+      "**/*.ts",
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.json",
+      "!**/package-lock.json",
+      "!samples/**/rush.json",
+      "!docs/twin/season*.json"
+    ]
   },
   "formatter": {
     "enabled": true,

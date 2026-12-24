@@ -73,6 +73,7 @@ with no minor unit (JPY) the price is in whole yen.
 | `cashShortcuts` | no | The cash notes the counter offers as one-tap "received" buttons, in whole units of the currency, such as `[5, 10, 20, 50]`. At least one entry, each above 0, with no more decimals than the currency has. Left out, the counter works the buttons out from the amount due. |
 | `hours` | no | `{"open": "07:00", "close": "22:00", "lastOrder": "21:30", "closedDays": ["mon"]}`, 24-hour `HH:MM`, in the business's time zone. A close earlier than the open means past midnight (`18:00` to `02:00`). The storefront says "Open now" or "Closed". `lastOrder` (optional) stops new orders after that time, on the storefront and the server, while the doors stay open. `closedDays` (optional) are whole days shut, as `"mon"` to `"sun"`: no orders, and the storefront says which day it opens again. Without `lastOrder` or `closedDays` the hours are a label only. Without `hours` the storefront says nothing about it. |
 | `retentionDays` | no | Whole days, 1 to 3650, default 30. Customer names and review text are cleared after this many days. Phone numbers are never collected. |
+| `oplogDays` | no | Whole days, 1 to 3650, default 400. How long the operational log keeps its facts (an order placed, a line started, ready or handed over, money confirmed or refunded, a switch flipped). It holds no names, notes or messages, so it can outlive `retentionDays`. |
 | `maxQtyPerLine` | no | Most units of one item in one order line, 1 to 10000, default 99. |
 | `showcase` | no | `true` serves ibow's own showcase page at `/showcase` (a marketing page about ibow, with the author's consultancy contact). Default `false`: a real shop's customers see a 404 there. The public demo always serves it. |
 | `card` | no | `true` lets staff record card payments (a terminal at the counter): a Card button beside Cash and UPI, and a card line in the day's split. Default `false`. ibow never touches the card; a person confirms it, as with cash. |
@@ -131,6 +132,7 @@ with no minor unit (JPY) the price is in whole yen.
 | `diet` | no | `"veg"`, `"non-veg"` or `"egg"`. Shown as a marker on the card while the theme's `veg` switch is on. |
 | `tags` | no | An array of words. Only the first is shown, as a badge on the card (`"bestseller"` and `"popular"` use the built-in wording, anything else is shown as written). See `features.tags` under [theme.json](#themejson). |
 | `available` | no | Defaults to `true`. `false` hides the item from ordering. The owner can also switch items on and off from the dashboard, which overrides this without a redeploy. |
+| `prepSeconds` | no | Whole seconds, 1 to 86400: how long one takes to make at its station. Only the station model reads it (`npm run twin -- calibrate`); left out, it is estimated from the log. |
 
 Images: a file name has only letters, digits, dots, dashes and underscores, ends in `.png`, `.jpg`, `.jpeg`, `.webp` or
 `.svg`, and sits directly in the config folder (no sub-folders). Each file is capped at 2 MB; use small, compressed photos
@@ -173,6 +175,7 @@ with at least one station:
 | `categories` | yes | A non-empty array of category ids from `catalog.json`. **Every category must be on exactly one station**: a category on two stations, on none, or not in the catalog is refused. |
 | `speak` | yes | `true` or `false`. Whether the station screen reads new work aloud (the phone's own voice, in the browser). |
 | `print` | yes | `"ticket-80mm"` to offer an 80 mm ticket printed from the browser, or `null` for none. Write `null` explicitly. |
+| `staff` | no | Whole number, 1 to 100: how many people work this station at once. Only the station model reads it; left out, it is estimated from the log. |
 | `view` | no | `"batch"` (the default): open items are totalled across orders and read out as one list ("12 Masala Chai M, 3 Hot Coffee"). `"jobs"`: one card per order, for work that belongs to one customer, such as a repair. |
 
 `speak` and `print` are required even when you want them off (`false` and `null`); only `view` has a default.

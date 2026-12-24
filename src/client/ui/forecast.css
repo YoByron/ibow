@@ -1,0 +1,13 @@
+/* The rehearsal figure (src/client/ui/forecast.ts): two bars a row, tokens only. On the owner's Proposals tab and /twin. */
+.wbars{display:grid;gap:6px;margin:var(--sp-2) 0;padding:var(--sp-3);background:var(--card-2);border-radius:var(--r-panel)}
+.wkey{display:flex;gap:var(--sp-3);margin:0;font-size:12px;font-weight:700;color:var(--ink-3)}
+.wkey span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.wkey .k0::before{background:var(--line)}
+.wkey .k1::before{background:var(--primary)}
+.wrow{display:grid;grid-template-columns:minmax(4.5rem,auto) minmax(0,1fr);grid-template-areas:"l v" "t t";gap:2px var(--sp-2);align-items:center}
+.wl{grid-area:l;font-size:13px;font-weight:700;color:var(--ink-2)}
+.wv{grid-area:v;justify-self:end;font-size:14px;font-variant-numeric:tabular-nums}
+.wtr{grid-area:t;display:grid;gap:3px}
+.wtr i{display:block;height:8px;min-width:2px;border-radius:4px}
+.wtr .w0{background:var(--line)}
+.wtr .w1{background:var(--primary)}

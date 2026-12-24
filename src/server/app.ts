@@ -11,11 +11,12 @@ import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { analystContext, ask, MAX_QUESTION_CHARS } from "../ai/analyst.ts";
 import { AiError, type ChatModel } from "../ai/model.ts";
-import { type Config, isRoom, withAvailability } from "../core/config.ts";
-import { FlagError } from "../core/flags.ts";
+import { type Config, ConfigError, isRoom, withAvailability } from "../core/config.ts";
+import { checkFlag, FlagError, type FlagValue } from "../core/flags.ts";
 import { businessWeekday, closedDayAt, nextOpenDay, takesOrdersAt } from "../core/hours.ts";
 import { localTime } from "../core/insights.ts";
 import { can, type Level, mayRefund, POWERS, type Power, refundCeiling, TABLE } from "../core/levels.ts";
+import { type Change, LeverError } from "../core/levers.ts";
 import { CLOSED_WINDOW_MS, messagesUntil } from "../core/messages.ts";
 import {
   addLines,
@@ -27,6 +28,7 @@ import {
   isServed,
   markReady,
   markServed,
+  markStarted,
   type Order,
   OrderError,
   type OrderErrorCode,
@@ -45,6 +47,7 @@ import {
   refundPayment,
   upiIntent,
 } from "../core/payments.ts";
+import { type Proposal, ProposalError } from "../core/proposals.ts";
 import { earlierVisits } from "../core/regulars.ts";
 import { MAX_REVIEW_TEXT, reviewOrder } from "../core/reviews.ts";
 import { assertNotOnRoomBill, openRoomOrders } from "../core/rooms.ts";
@@ -53,16 +56,21 @@ import { ordersAhead } from "../core/storefront.ts";
 import { DEFAULT_THEME } from "../core/theme.ts";
 import { dayKey, tokenForNumber } from "../core/tokens.ts";
 import { customerView, staffView, stationView } from "../core/views.ts";
+import { measuredOver, rehearse, type TwinBasis } from "../sim/rehearse.ts";
+import { ticketsFromFacts } from "../sim/tickets.ts";
+import { basisFromStore } from "../sim/twin.ts";
 import type { EventType, Session, Store } from "../store/store.ts";
 import { registerAdmin, systemFlags } from "./admin.ts";
 import { DUMMY_HASH, hashPin, hashSessionId, isPin, needsRehash, newSessionId, sameSecret, verifyPin } from "./auth.ts";
 import { registerCalendar } from "./calendar.ts";
+import { type Actor, openLiveConfig } from "./config-versions.ts";
 import { ApiError, type Env } from "./errors.ts";
-import { loadTables, registerFloor } from "./floor.ts";
+import { type FloorHandle, loadTables, registerFloor } from "./floor.ts";
 import * as input from "./input.ts";
 import { InputError } from "./input.ts";
 import { type Backoff, createLimiter, createLockout, type Limit } from "./limits.ts";
 import { registerMessages } from "./messages.ts";
+import { type LeverHandle, type ProposalsHandle, registerProposals } from "./proposals.ts";
 import { createReportBuilder } from "./report.ts";
 import { roomKeys } from "./room-keys.ts";
 import { registerRooms } from "./rooms.ts";
@@ -70,6 +78,8 @@ import { type ClientFiles, registerClient } from "./static.ts";
 import { registerStreams, type StreamsHandle } from "./streams.ts";
 import { createTelemetry } from "./telemetry.ts";
 import { type Look, registerTheme } from "./theme.ts";
+import { registerTwin } from "./twin.ts";
+import { registerTwin as registerTwinPropose, type TwinHandle } from "./twin-propose.ts";
 
 export interface AppDeps {
   config: Config;
@@ -123,6 +133,11 @@ export interface AppDeps {
   sessionTtlMs?: number;
   /** Comment lines on idle SSE streams, so proxies keep them open. */
   heartbeatMs?: number;
+  /**
+   * The twin runs in this process (plain Node, D-122): proposals are rehearsed when made and measured from the log, and
+   * the owner may ask it to propose. Off on a Worker, where a rehearsal costs more CPU than a free-plan request allows.
+   */
+  twin?: boolean;
 }
 
 export interface App {
@@ -135,12 +150,17 @@ export interface App {
   retentionDays(): number;
   /** Whether the showcase page is served now. */
   showcaseOn(): boolean;
+  /** Whether the twin's page is served now (`features.twinPage`, D-125). */
+  twinOn(): boolean;
   /** Writes the health counts now (before a process stops). */
   flushTelemetry(): void;
+  /** One run of the twin if the log has a day its last run didn't see (a demo's hourly pass); nothing without the twin. */
+  runTwin(): void;
 }
 
 export const SESSION_COOKIE = "ibow_session";
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_CONFIG_BYTES = 256 * 1024;
 const DAY_MS = 86_400_000;
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const REVIEWS_SHOWN = 50;
@@ -183,11 +203,29 @@ function remoteAddress(c: Context): string {
 /** The most refs one `POST /api/orders/mine` takes (D-107). */
 export const MAX_MINE = 20;
 
+/** Why an item photo of a run-time catalog can't be served by this look, or undefined when it can (D-113). */
+function imageProblem(look: Look): (ref: string) => string | undefined {
+  return (ref) => {
+    if (ref.startsWith("https://")) {
+      let origin: string;
+      try {
+        origin = new URL(ref).origin;
+      } catch {
+        return "an https URL";
+      }
+      return look.imageOrigins.includes(origin)
+        ? undefined
+        : `an https image from an origin the config already names (${look.imageOrigins.join(", ") || "none"})`;
+    }
+    return look.media.has(ref) ? undefined : "an image file bundled with the config folder";
+  };
+}
+
 export function createApp(deps: AppDeps): App {
-  const { config, store } = deps;
+  const store = deps.store;
   const upi = deps.payments?.upi;
   if (upi !== undefined) {
-    const { currency } = config.business;
+    const { currency } = deps.config.business;
     if (currency !== "INR") {
       throw new Error(`ibow: UPI_VPA is set, but UPI takes INR only and this business uses ${currency}; unset UPI_VPA`);
     }
@@ -198,6 +236,12 @@ export function createApp(deps: AppDeps): App {
     }
   }
   const now = deps.now ?? Date.now;
+  // The catalog and stations in force are run-time versions, seeded from the files (D-113).
+  const liveConfig = openLiveConfig(deps.config, store, {
+    now,
+    ...(deps.look === undefined ? {} : { imageProblem: imageProblem(deps.look) }),
+  });
+  let config: Config = liveConfig.config();
   store.useTimeZone(config.business.timeZone);
   // "admin" signs in as the system admin since D-072; a staff member saved under that id before then could never sign in again.
   // RENAME_ADMIN_STAFF renames that record once; on a Worker it is the only way in, since a Durable Object's SQL can't be
@@ -269,6 +313,8 @@ export function createApp(deps: AppDeps): App {
     upi: upi !== undefined,
   });
   let streamsHandle: StreamsHandle | undefined;
+  /** Set once every route a lever needs is registered (below); read only when a request runs. */
+  let proposals: ProposalsHandle | undefined;
   const telemetry = createTelemetry({
     store,
     now,
@@ -290,6 +336,11 @@ export function createApp(deps: AppDeps): App {
     if (err instanceof FlagError) {
       return c.json({ error: err.code, message: err.message }, err.code === "no_such_flag" ? 404 : 400);
     }
+    // A run-time config change the files' parsers refuse: the message names the field, what was expected and found.
+    if (err instanceof ConfigError) return c.json({ error: "bad_config", message: err.message }, 400);
+    if (err instanceof LeverError || err instanceof ProposalError) {
+      return c.json({ error: err.code, message: err.message }, err.code === "bad_state" ? 409 : 400);
+    }
     if (err instanceof PaymentError) {
       return c.json({ error: err.code, message: err.message }, err.code === "bad_amount" ? 400 : 409);
     }
@@ -308,14 +359,15 @@ export function createApp(deps: AppDeps): App {
     });
   }
 
-  http.use(
-    "/api/*",
+  const limitTo = (maxSize: number) =>
     bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) =>
-        c.json({ error: "too_large", message: `too_large: expected a body up to ${MAX_BODY_BYTES} bytes` }, 413),
-    }),
-  );
+      maxSize,
+      onError: (c) => c.json({ error: "too_large", message: `too_large: expected a body up to ${maxSize} bytes` }, 413),
+    });
+  const anyBody = limitTo(MAX_BODY_BYTES);
+  // A whole catalog is the one body that grows with the business (D-113).
+  const configBody = limitTo(MAX_CONFIG_BYTES);
+  http.use("/api/*", (c, next) => (c.req.path.startsWith("/api/config/") ? configBody(c, next) : anyBody(c, next)));
 
   http.use("/api/*", async (c, next) => {
     const id = getCookie(c, SESSION_COOKIE);
@@ -845,6 +897,8 @@ export function createApp(deps: AppDeps): App {
     };
   }
 
+  // A line's work starting (D-108): set once, so a second tap, or a screen a moment behind, changes nothing.
+  http.post("/api/stations/:id/start", readyRoute(markStarted));
   http.post("/api/stations/:id/ready", readyRoute(markReady));
   http.post("/api/stations/:id/unready", readyRoute(unmarkReady));
 
@@ -956,8 +1010,42 @@ export function createApp(deps: AppDeps): App {
   // The menu switches are the manager's too, so their path carries no level; the owner's dashboard keeps its old one.
   http.put("/api/menu/items/:id", menuSwitch);
   http.put("/api/owner/items/:id", menuSwitch);
+  /** An item's own switch as it stands (the owner's, else the catalog's), counts left aside. */
+  function itemOn(itemId: string): boolean {
+    return store.availability().get(itemId) ?? config.items.get(itemId)?.item.available !== false;
+  }
+  function itemCount(itemId: string): number | null {
+    return store.dailyCounts(dayKey(now(), config.business.timeZone)).get(itemId) ?? null;
+  }
+  type Note = { why?: string; proposal?: number };
+  /** Switches an item on or off, audited (D-114): the one path for a person's switch and an approved proposal. */
+  function switchItem(itemId: string, on: boolean, by: Actor, note: Note = {}): void {
+    const from = itemOn(itemId);
+    store.setAvailability(itemId, on);
+    if (from !== on) {
+      store.addAudit({
+        at: now(),
+        by: by.user,
+        level: by.role,
+        kind: "availability",
+        key: itemId,
+        from,
+        to: on,
+        ...note,
+      });
+    }
+  }
+  /** Sets today's count of an item (null: no limit), audited: the one path for a person and a proposal. */
+  function countItem(itemId: string, count: number | null, by: Actor, note: Note = {}): void {
+    const from = itemCount(itemId);
+    store.setDailyCount(itemId, dayKey(now(), config.business.timeZone), count ?? undefined);
+    if (from !== count) {
+      store.addAudit({ at: now(), by: by.user, level: by.role, kind: "count", key: itemId, from, to: count, ...note });
+    }
+  }
+
   async function menuSwitch(c: Context<Env>) {
-    requirePower(c, "menu.switch");
+    const s = requirePower(c, "menu.switch");
     const itemId = c.req.param("id") ?? "";
     if (!config.items.has(itemId)) {
       throw new ApiError(404, "no_such_item", `expected an item id from the catalog, found ${itemId}`);
@@ -966,20 +1054,19 @@ export function createApp(deps: AppDeps): App {
     if (b.available === undefined && b.count === undefined) {
       throw new InputError("available", "true or false, or a count for today", "neither");
     }
-    if (b.available !== undefined) {
-      if (typeof b.available !== "boolean") throw new InputError("available", "true or false", typeof b.available);
-      store.setAvailability(itemId, b.available);
+    if (b.available !== undefined && typeof b.available !== "boolean") {
+      throw new InputError("available", "true or false", typeof b.available);
     }
     // `count` is how many are left today (a whole number, 0 sells the item out), or null to lift the limit.
-    if (b.count !== undefined) {
-      if (
-        b.count !== null &&
-        (typeof b.count !== "number" || !Number.isInteger(b.count) || b.count < 0 || b.count > 100000)
-      ) {
-        throw new InputError("count", "a whole number from 0 to 100000, or null", b.count);
-      }
-      store.setDailyCount(itemId, dayKey(now(), config.business.timeZone), b.count ?? undefined);
+    if (
+      b.count !== undefined &&
+      b.count !== null &&
+      (typeof b.count !== "number" || !Number.isInteger(b.count) || b.count < 0 || b.count > 100000)
+    ) {
+      throw new InputError("count", "a whole number from 0 to 100000, or null", b.count);
     }
+    if (typeof b.available === "boolean") switchItem(itemId, b.available, s);
+    if (b.count !== undefined) countItem(itemId, b.count as number | null, s);
     refreshLive();
     return c.json({
       itemId,
@@ -1131,18 +1218,46 @@ export function createApp(deps: AppDeps): App {
           `expected at most ${askLimit.max} questions in ${minutes} minutes per sign-in, found more; wait and ask again`,
         );
       }
+      if (b.propose !== undefined && typeof b.propose !== "boolean") {
+        throw new InputError("propose", "true or false", typeof b.propose);
+      }
       const { currency, timeZone } = config.business;
-      return c.json({
-        answer: await ask(
-          model,
-          question,
-          analystContext(store.salesSince(at - 8 * DAY_MS), at, timeZone, currency, buildReport(at)),
-        ),
-      });
+      const {
+        proposals: read,
+        refused: notRead,
+        ...answer
+      } = await ask(
+        model,
+        question,
+        analystContext(store.salesSince(at - 8 * DAY_MS), at, timeZone, currency, buildReport(at)),
+        { propose: b.propose === true },
+      );
+      // Each proposal the reason holds up for is checked against the levers table and stored for the owner to decide;
+      // anything refused is dropped, with why, in the audit trail (D-117).
+      const analyst: Actor = { user: "analyst", role: session.role };
+      const refused = notRead.map((r) => r.reason);
+      const made: Proposal[] = [];
+      for (const p of read) {
+        try {
+          if (proposals !== undefined)
+            made.push(proposals.propose({ change: p.change, why: p.why }, analyst, p.evidence));
+        } catch (e) {
+          if (!(e instanceof LeverError || e instanceof ProposalError)) throw e;
+          refused.push(e.message);
+        }
+      }
+      for (const reason of refused) proposals?.refused(reason, analyst);
+      return c.json({ answer, proposals: made, refused });
     });
   }
 
-  const look: Look = deps.look ?? { theme: DEFAULT_THEME, strings: {}, media: new Map(), imageOrigins: [] };
+  const given: Look = deps.look ?? { theme: DEFAULT_THEME, strings: {}, media: new Map(), imageOrigins: [] };
+  // A demo shows the twin's page from the start, as it does the showcase (D-125); the owner's switch still turns it off.
+  const look: Look =
+    deps.demo === undefined
+      ? given
+      : { ...given, theme: { ...given.theme, features: { ...given.theme.features, twinPage: true } } };
+  const twinOn = () => themeHandle.features().twinPage;
   const themeHandle = registerTheme(http, {
     look,
     store,
@@ -1152,7 +1267,7 @@ export function createApp(deps: AppDeps): App {
     brandName: config.business.name,
   });
   streamsHandle = registerStreams(http, {
-    config,
+    stations: () => config.stations,
     store,
     events,
     now,
@@ -1169,8 +1284,21 @@ export function createApp(deps: AppDeps): App {
       imageOrigins: look.imageOrigins,
       themeColor: themeHandle.headerColor,
       showcase: () => system.showcaseOn(),
+      twin: twinOn,
     });
   }
+  registerTwin(http, {
+    store,
+    now,
+    on: twinOn,
+    names: () => {
+      return {
+        item: (id) => live.items.get(id)?.item.name ?? id,
+        category: (id) => live.catalog.categories.find((c) => c.id === id)?.name ?? id,
+        station: (id) => config.stations.find((s) => s.id === id)?.name ?? id,
+      };
+    },
+  });
   registerCalendar(http, {
     store,
     timeZone: config.business.timeZone,
@@ -1180,7 +1308,7 @@ export function createApp(deps: AppDeps): App {
     ...(look.events === undefined ? {} : { seed: look.events }),
   });
   registerRooms(http, { config, store, now, requirePower, events, checkMethod });
-  registerFloor(http, {
+  const floor: FloorHandle = registerFloor(http, {
     config,
     store,
     now,
@@ -1203,8 +1331,9 @@ export function createApp(deps: AppDeps): App {
     zones: () => withLayout(config, tables).zones,
     online: (user) => streamsHandle?.online(user) ?? false,
   });
-  registerAdmin(http, {
+  const admin = registerAdmin(http, {
     config,
+    stations: () => config.stations,
     zones: () => withLayout(config, tables).zones,
     accessOf,
     store,
@@ -1216,12 +1345,124 @@ export function createApp(deps: AppDeps): App {
     theme: themeHandle,
     telemetry,
   });
+
+  /** The twin's basis, cached per business day; dropped when the config changes (D-122). */
+  let twinCache: { key: string; basis: TwinBasis | { reason: string } } | undefined;
+  /** After a config version is put in force (a person's change, a restore, an approved routing). */
+  function configChanged(): void {
+    twinCache = undefined;
+    config = liveConfig.config();
+    refreshLive();
+  }
+  const levers: LeverHandle = {
+    context: () => ({
+      flags: admin.defs(),
+      items: new Set(config.items.keys()),
+      categories: new Set(config.catalog.categories.map((c) => c.id)),
+      stations: new Set(config.stations.map((s) => s.id)),
+      checkFlag,
+      checkSections: (raw) => floor.normalise(raw),
+    }),
+    current(change: Change): unknown {
+      switch (change.lever) {
+        case "flag":
+          return admin.value(change.target);
+        case "availability":
+          return itemOn(change.target);
+        case "count":
+          return itemCount(change.target);
+        case "sections":
+          return floor.layout();
+        case "routing":
+          return config.stationByCategory.get(change.target)?.id ?? null;
+      }
+    },
+    apply(change: Change, by: Actor, note: Note): void {
+      switch (change.lever) {
+        case "flag":
+          admin.set(change.target, change.to as FlagValue, by, note);
+          break;
+        case "availability":
+          switchItem(change.target, change.to as boolean, by, note);
+          break;
+        case "count":
+          countItem(change.target, change.to as number | null, by, note);
+          break;
+        case "sections":
+          floor.save(change.to, by, note);
+          break;
+        case "routing": {
+          // The category leaves the station that has it and joins the one named: a new stations version (D-113).
+          const stations = config.stations.map((st) => ({
+            ...st,
+            categories:
+              st.id === change.to
+                ? [...st.categories.filter((c) => c !== change.target), change.target]
+                : st.categories.filter((c) => c !== change.target),
+          }));
+          liveConfig.save(
+            "stations",
+            stations,
+            by,
+            { source: note.proposal === undefined ? "person" : "proposal", ...note },
+            now(),
+          );
+          configChanged();
+          break;
+        }
+      }
+      refreshLive();
+    },
+    itemByName(name: string): string | undefined {
+      const key = name.trim().toLowerCase();
+      for (const [id, { item }] of config.items) if (item.name.toLowerCase() === key) return id;
+      return undefined;
+    },
+  };
+  // The twin's basis, the last days of the log with the model calibrated on them: read once per business day and config
+  // in force (a 300-order day is about 2,300 facts), so a run and each proposal of the day reuse it (D-122).
+  const twinBasis = () => {
+    const key = dayKey(now(), config.business.timeZone);
+    if (twinCache?.key !== key) twinCache = { key, basis: basisFromStore(store, config, key) };
+    return twinCache.basis;
+  };
+  const twinRuns = deps.twin === true;
+  proposals = registerProposals(http, {
+    store,
+    now,
+    timeZone: config.business.timeZone,
+    requirePower,
+    levers,
+    live: liveConfig,
+    configChanged,
+    ...(twinRuns
+      ? {
+          twin: {
+            rehearse: (change: Change) => rehearse(change, twinBasis()),
+            measure: (days: readonly string[]) =>
+              measuredOver(days.map((day) => ({ day, tickets: ticketsFromFacts(store.oplogDay(day)) }))),
+          },
+        }
+      : {}),
+  });
+  const twin: TwinHandle = registerTwinPropose(http, {
+    store,
+    now,
+    requirePower,
+    config: () => config,
+    ...(twinRuns ? { basis: twinBasis } : {}),
+    proposals: () => proposals,
+  });
   return {
     http,
     events,
     headerColor: themeHandle.headerColor,
     retentionDays: system.retentionDays,
     showcaseOn: system.showcaseOn,
+    twinOn,
     flushTelemetry: () => telemetry.flush(true),
+    runTwin: () => {
+      twin.run({ whenNew: true });
+    },
   };
 }

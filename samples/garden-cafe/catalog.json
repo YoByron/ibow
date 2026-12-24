@@ -118,13 +118,15 @@
           "id": "espresso",
           "name": "Espresso",
           "price": 250,
-          "tags": ["hot"]
+          "tags": ["hot"],
+          "prepSeconds": 45
         },
         {
           "id": "flat-white",
           "name": "Flat white",
           "price": 380,
-          "tags": ["hot"]
+          "tags": ["hot"],
+          "prepSeconds": 90
         },
         {
           "id": "latte",
@@ -139,13 +141,15 @@
               "price": 480
             }
           ],
-          "tags": ["hot"]
+          "tags": ["hot"],
+          "prepSeconds": 90
         },
         {
           "id": "iced-latte",
           "name": "Iced latte",
           "price": 450,
-          "tags": ["cold"]
+          "tags": ["cold"],
+          "prepSeconds": 90
         }
       ]
     },
@@ -159,14 +163,16 @@
           "name": "Mango smoothie",
           "price": 550,
           "diet": "veg",
-          "tags": ["vegan", "gluten-free"]
+          "tags": ["vegan", "gluten-free"],
+          "prepSeconds": 150
         },
         {
           "id": "berry-shake",
           "name": "Berry shake",
           "price": 580,
           "diet": "veg",
-          "tags": ["gluten-free"]
+          "tags": ["gluten-free"],
+          "prepSeconds": 150
         },
         {
           "id": "chia-pudding",
@@ -174,7 +180,8 @@
           "price": 520,
           "diet": "veg",
           "station": "smoothies",
-          "tags": ["vegan", "gluten-free"]
+          "tags": ["vegan", "gluten-free"],
+          "prepSeconds": 60
         }
       ]
     },
@@ -188,14 +195,16 @@
           "name": "Veg burrito",
           "price": 950,
           "diet": "veg",
-          "extras": ["gluten-free", "wrap-extras"]
+          "extras": ["gluten-free", "wrap-extras"],
+          "prepSeconds": 420
         },
         {
           "id": "pancakes",
           "name": "Banana pancakes",
           "price": 780,
           "diet": "veg",
-          "extras": ["gluten-free"]
+          "extras": ["gluten-free"],
+          "prepSeconds": 360
         },
         {
           "id": "toast",
@@ -203,13 +212,15 @@
           "price": 890,
           "diet": "veg",
           "extras": ["bread"],
-          "tags": ["vegan"]
+          "tags": ["vegan"],
+          "prepSeconds": 180
         },
         {
           "id": "masala-eggs",
           "name": "Masala eggs",
           "price": 720,
-          "diet": "egg"
+          "diet": "egg",
+          "prepSeconds": 300
         }
       ]
     },
@@ -223,13 +234,15 @@
           "name": "Carrot cake",
           "price": 420,
           "diet": "veg",
-          "tags": ["contains-nuts"]
+          "tags": ["contains-nuts"],
+          "prepSeconds": 45
         },
         {
           "id": "lemon-tart",
           "name": "Lemon tart",
           "price": 450,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 45
         }
       ]
     }

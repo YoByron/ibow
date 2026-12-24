@@ -14,6 +14,8 @@ export interface Business {
   maxQtyPerLine: number;
   /** Days a customer's name and review text are kept before the store clears them; `business.json` may set it, default 30. */
   retentionDays: number;
+  /** Days the operational log keeps its facts (D-109); `business.json` may set it, default 400. Nothing personal is in it. */
+  oplogDays: number;
   /** Minutes after which an order handed over in part, or a line left ready, counts as late for the runner; default 6. */
   lateMinutes: number;
   /**
@@ -66,6 +68,8 @@ export interface CatalogItem {
   extras?: string[];
   /** The station that prepares this item, overriding its category's (a cake in a drinks category). */
   station?: string;
+  /** Seconds of work one of it takes at its station, for the station model (D-110); estimated from the log when absent. */
+  prepSeconds?: number;
 }
 
 /** One choice inside an extras group. Its id is unique across the whole library, so an order names options by id alone. */
@@ -137,6 +141,8 @@ export interface Station {
   view: StationView;
   speak: boolean;
   print: "ticket-80mm" | null;
+  /** How many people work it at once, for the station model (D-110); estimated from the log when absent. */
+  staff?: number;
 }
 
 export interface Config {
@@ -178,6 +184,7 @@ export class ConfigError extends Error {
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 export const DEFAULT_MAX_QTY = 99;
 export const DEFAULT_RETENTION_DAYS = 30;
+export const DEFAULT_OPLOG_DAYS = 400;
 export const DEFAULT_LATE_MINUTES = 6;
 
 function describe(value: unknown): string {
@@ -259,6 +266,7 @@ const BUSINESS_FIELDS = [
   "timeZone",
   "maxQtyPerLine",
   "retentionDays",
+  "oplogDays",
   "lateMinutes",
   "cashShortcuts",
   "hours",
@@ -304,6 +312,14 @@ export function parseBusiness(raw: unknown, file = "business.json"): Business {
     }
     retentionDays = d;
   }
+  let oplogDays = DEFAULT_OPLOG_DAYS;
+  if (o.oplogDays !== undefined) {
+    const d = o.oplogDays;
+    if (typeof d !== "number" || !Number.isInteger(d) || d < 1 || d > 3650) {
+      return r.fail("oplogDays", "a whole number of days from 1 to 3650", d);
+    }
+    oplogDays = d;
+  }
   let lateMinutes = DEFAULT_LATE_MINUTES;
   if (o.lateMinutes !== undefined) {
     const m = o.lateMinutes;
@@ -312,7 +328,7 @@ export function parseBusiness(raw: unknown, file = "business.json"): Business {
     }
     lateMinutes = m;
   }
-  const business: Business = { name, currency, timeZone, maxQtyPerLine, retentionDays, lateMinutes };
+  const business: Business = { name, currency, timeZone, maxQtyPerLine, retentionDays, oplogDays, lateMinutes };
   if (o.cashShortcuts !== undefined) {
     const exp = minorExponent(currency);
     const expected = `an amount above 0 in major units of ${currency} with at most ${exp} decimals`;
@@ -394,7 +410,16 @@ function parseItem(r: Reader, raw: unknown, field: string): CatalogItem {
   if (o.available !== undefined) item.available = r.boolean(o.available, `${field}.available`);
   if (o.extras !== undefined) item.extras = idList(r, o.extras, `${field}.extras`);
   if (o.station !== undefined) item.station = r.id(o.station, `${field}.station`);
+  if (o.prepSeconds !== undefined) item.prepSeconds = wholeIn(r, o.prepSeconds, `${field}.prepSeconds`, 1, 86_400);
   return item;
+}
+
+/** A whole number from `min` to `max`, or a failure that names the field. */
+function wholeIn(r: Reader, value: unknown, field: string, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    return r.fail(field, `a whole number from ${min} to ${max}`, value);
+  }
+  return value;
 }
 
 function idList(r: Reader, raw: unknown, field: string): string[] {
@@ -525,7 +550,9 @@ export function parseStations(raw: unknown, catalog: Catalog, file = "stations.j
       so.print === null || so.print === "ticket-80mm"
         ? so.print
         : r.fail(`${sf}.print`, '"ticket-80mm" or null', so.print);
-    return { id, name, categories, view, speak, print };
+    const station: Station = { id, name, categories, view, speak, print };
+    if (so.staff !== undefined) station.staff = wholeIn(r, so.staff, `${sf}.staff`, 1, 100);
+    return station;
   });
   for (const cat of known) {
     if (!owner.has(cat))
@@ -632,6 +659,7 @@ export function loadConfig(raw: RawConfig): Config {
 export function withAvailability(config: Config, switches: ReadonlyMap<string, boolean>): Config {
   if (switches.size === 0) return config;
   const catalog: Catalog = {
+    ...config.catalog,
     categories: config.catalog.categories.map((c) => ({
       ...c,
       items: c.items.map((item) => {
@@ -680,4 +708,18 @@ export function extraGroupsFor(config: Config, itemId: string): ExtraGroup[] {
 /** Whether a spot id is a room: a spot of a zone of kind `room` in `spots.json` (D-082). */
 export function isRoom(config: Pick<Config, "zones">, spotId: string): boolean {
   return config.zones.some((z) => z.kind === "room" && z.spots.some((s) => s.id === spotId));
+}
+
+/**
+ * The config with another catalog and stations in force (a run-time version, D-113): the lookups rebuilt from them, the
+ * business and the spots kept. Both must already be checked (`parseCatalog`, `parseStations`).
+ */
+export function withCatalog(config: Config, catalog: Catalog, stations: Station[]): Config {
+  const extraGroups = new Map<string, ExtraGroup>();
+  for (const g of catalog.extras ?? []) extraGroups.set(g.id, g);
+  const items = new Map<string, { item: CatalogItem; categoryId: string }>();
+  for (const c of catalog.categories) for (const item of c.items) items.set(item.id, { item, categoryId: c.id });
+  const stationByCategory = new Map<string, Station>();
+  for (const s of stations) for (const c of s.categories) stationByCategory.set(c, s);
+  return { ...config, catalog, stations, items, stationByCategory, extraGroups };
 }

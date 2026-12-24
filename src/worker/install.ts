@@ -13,8 +13,12 @@ import { seedDemo, topUpDemo } from "../demo/seed.ts";
 import { type App, createApp } from "../server/app.ts";
 import { assertHash, hashPin, pinDerivations } from "../server/auth.ts";
 import { EVENT_WINDOW_MS } from "../server/retention.ts";
+import { candidates } from "../sim/propose.ts";
+import { basisOf, type LogDay, rehearse, type TwinBasis } from "../sim/rehearse.ts";
+import { logOf, type Scenario, scenario } from "../sim/season.ts";
+import { basisFromStore } from "../sim/twin.ts";
 import { createStore, type Store } from "../store/store.ts";
-import { config, demoBundle, looks, rush } from "./config.ts";
+import { config, demoBundle, looks, raw, rush } from "./config.ts";
 import { type DoDriver, doDriver } from "./do-sql.ts";
 import { type Bindings, strings } from "./env.ts";
 
@@ -22,6 +26,9 @@ const HOUR_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
 /** Header the Worker sets from `cf-connecting-ip`, for rate limits; the Worker removes any the client sent. */
 export const CLIENT_IP_HEADER = "x-ibow-ip";
+
+/** The twin cost probe's generated log, made on its first call (`/__twin-cost`). */
+let probe: { s: Scenario; log: LogDay[]; basis: TwinBasis | { reason: string } } | undefined;
 
 interface Running {
   app: App;
@@ -162,6 +169,8 @@ export class Install extends DurableObject<Bindings> {
   #retain(store: Store, now: number, days: number) {
     const result = store.forgetCustomers(now - days * DAY_MS);
     store.pruneEvents(now - EVENT_WINDOW_MS);
+    // The operational log keeps its own, longer clock (D-109): nothing personal is in it.
+    store.pruneOplog(now - config.business.oplogDays * DAY_MS);
     return result;
   }
 
@@ -225,8 +234,39 @@ export class Install extends DurableObject<Bindings> {
       const now = Number(url.searchParams.get("now") ?? Date.now());
       return Response.json(this.#retain(this.#running.store, now, this.#running.app.retentionDays()));
     }
+    // The twin's cost on workerd (D-122), for the test that times it from outside (workerd's clock stands still while a
+    // request computes): `what=basis` calibrates a generated three-day log of the sample's full rush size, `rehearse`
+    // rehearses one routing change on it, `read` reads this store's own log; each `runs` times. Nothing is stored.
+    if (url.pathname === "/__twin-cost") {
+      const runs = Number(url.searchParams.get("runs") ?? 1);
+      const what = url.searchParams.get("what");
+      // Generated once per object, so a batch of none costs only the request.
+      probe ??= (() => {
+        const s = scenario(1, raw, rush);
+        const log = logOf(s);
+        return { s, log, basis: basisOf(log, s.config) };
+      })();
+      const { s, log, basis } = probe;
+      if ("reason" in basis) return Response.json({ error: basis.reason }, { status: 500 });
+      const today = localTime(Date.now(), config.business.timeZone).day;
+      // The first change the twin would try: a category to another station.
+      const change = candidates(s.config, basis)[0];
+      if (change === undefined) return Response.json({ error: "no change to rehearse" }, { status: 500 });
+      let facts = 0;
+      for (let i = 0; i < runs; i++) {
+        if (what === "basis") basisOf(log, s.config);
+        else if (what === "rehearse") rehearse(change, basis);
+        else if (what === "read") {
+          const b = basisFromStore(this.#running.store, config, today);
+          facts = "reason" in b ? 0 : b.tickets;
+        }
+      }
+      return Response.json({ tickets: basis.tickets, days: basis.days.length, storeTickets: facts });
+    }
     // Whether `/showcase` is on now (the admin's switch), for the Worker, which serves that page from its assets.
     if (url.pathname === "/__showcase") return new Response(this.#running.app.showcaseOn() ? "1" : "0");
+    // Whether `/twin` is on now (`features.twinPage`, D-125), for the Worker, which serves that page from its assets.
+    if (url.pathname === "/__twin") return new Response(this.#running.app.twinOn() ? "1" : "0");
     return this.#running.app.http.fetch(request);
   }
 }

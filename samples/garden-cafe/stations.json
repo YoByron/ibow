@@ -4,27 +4,31 @@
     "name": "Barista",
     "categories": ["coffee"],
     "speak": true,
-    "print": null
+    "print": null,
+    "staff": 1
   },
   {
     "id": "smoothies",
     "name": "Smoothies & Shakes",
     "categories": ["smoothies"],
     "speak": true,
-    "print": null
+    "print": null,
+    "staff": 1
   },
   {
     "id": "kitchen",
     "name": "Kitchen",
     "categories": ["mains"],
     "speak": true,
-    "print": "ticket-80mm"
+    "print": "ticket-80mm",
+    "staff": 2
   },
   {
     "id": "cakes",
     "name": "Cake Counter",
     "categories": ["cakes"],
     "speak": true,
-    "print": null
+    "print": null,
+    "staff": 1
   }
 ]

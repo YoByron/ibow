@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -19,10 +19,31 @@ const precache = (worker: string) => {
   return JSON.parse(m?.[0] ?? "[]") as string[];
 };
 
+describe("the twin's page (D-125, D-127)", () => {
+  test("its page, script and sheet are built, the season report copied in when one is published and absent when not", async () => {
+    for (const name of ["twin.html", "twin.js", "twin.css"]) expect(existsSync(join(out, name)), name).toBe(true);
+    const twin = readFileSync(join(out, "twin.js"), "utf8");
+    expect(twin).not.toContain("/api/owner");
+    expect(readFileSync(join(out, "twin.css"), "utf8")).toContain(".wbars");
+    const fixture = join(import.meta.dirname, "fixtures", "season.json");
+    const withSeason = mkdtempSync(join(tmpdir(), "ibow-build-season-"));
+    const without = mkdtempSync(join(tmpdir(), "ibow-build-noseason-"));
+    try {
+      await buildClient(withSeason, { season: fixture });
+      expect(readFileSync(join(withSeason, "twin", "season.json"), "utf8")).toBe(readFileSync(fixture, "utf8"));
+      await buildClient(without, { season: join(without, "none.json") });
+      expect(existsSync(join(without, "twin", "season.json"))).toBe(false);
+    } finally {
+      rmSync(withSeason, { recursive: true, force: true });
+      rmSync(without, { recursive: true, force: true });
+    }
+  }, 180_000);
+});
+
 describe("client build", () => {
   test("every page names its scripts and sheets with the build, so a cache in front can't mix two builds", () => {
     const build = readFileSync(join(out, "build.txt"), "utf8").trim();
-    for (const page of ["index.html", "staff.html", "owner.html", "admin.html"]) {
+    for (const page of ["index.html", "staff.html", "owner.html", "admin.html", "twin.html"]) {
       const html = readFileSync(join(out, page), "utf8");
       const refs = [...html.matchAll(/\s(?:href|src)="(\/[^"]+\.(?:js|css)[^"]*)"/g)].map((m) => m[1] as string);
       expect(refs.length, page).toBeGreaterThan(2);

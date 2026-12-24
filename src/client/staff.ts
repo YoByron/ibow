@@ -1481,6 +1481,16 @@ async function stationScreen(id: string): Promise<void> {
     keepFocus(render);
   };
   const ready = (lines: { orderId: string; index: number }[]) => setReady("ready", lines);
+  /** Work on these lines has started (D-108): one tap, kept once; the guest sees nothing new. */
+  const start = async (lines: { orderId: string; index: number }[]) => {
+    if (lines.length === 0) return;
+    const r = await api<{ orders: StationOrderView[] }>("POST", `/api/stations/${encodeURIComponent(id)}/start`, {
+      body: { lines },
+    });
+    for (const o of r.orders) orders.set(o.id, o);
+    keepFocus(render);
+  };
+  const notStarted = (l: StationLine) => l.startedAt === undefined;
   const refsOf = (match: (l: StationLine) => boolean) =>
     open().flatMap((o) =>
       o.lines.filter((l) => isOpen(o, l) && match(l)).map((l) => ({ orderId: o.id, index: l.index })),
@@ -1572,6 +1582,22 @@ async function stationScreen(id: string): Promise<void> {
                   ),
                   r.tokens.length > CHIPS + 1 && h("i", {}, t("moreTokens", { n: String(r.tokens.length - CHIPS) })),
                 ),
+                (() => {
+                  const match = (l: StationLine) => l.itemId === g.itemId && l.size === r.size && sameVariant(l, r);
+                  const waiting = refsOf((l) => match(l) && notStarted(l));
+                  return waiting.length > 0
+                    ? labelled(
+                        t("startWorkOn", { item: [g.name, r.size].filter(Boolean).join(" ") }),
+                        action(
+                          t("startWork"),
+                          `start-${g.itemId}-${r.size ?? ""}`,
+                          () => start(waiting),
+                          error,
+                          "start",
+                        ),
+                      )
+                    : h("span", { class: "started-tag", "data-testid": "started" }, t("startedBadge"));
+                })(),
                 labelled(
                   t("markReady"),
                   action(
@@ -1659,6 +1685,20 @@ async function stationScreen(id: string): Promise<void> {
           h(
             "div",
             { class: "row" },
+            o.lines.some((l) => isOpen(o, l) && notStarted(l))
+              ? action(
+                  t("startWork"),
+                  `job-start-${o.id}`,
+                  () =>
+                    start(
+                      o.lines
+                        .filter((l) => isOpen(o, l) && notStarted(l))
+                        .map((l) => ({ orderId: o.id, index: l.index })),
+                    ),
+                  error,
+                  "start",
+                )
+              : h("span", { class: "started-tag", "data-testid": "started" }, t("startedBadge")),
             action(
               t("jobReady"),
               `job-ready-${o.id}`,

@@ -29,6 +29,8 @@ functions, so all behaviour is unit-testable with no server.
 | `src/core/regulars` | Repeat-customer visit counts from the optional name, within retention (D-018) | Use a phone, account or device id |
 | `src/core/sections` | The table sections edited at run time, checked with the `spots.json` rules; the layout in force (`withLayout`); which section an order sits in (D-102) | Edit a room zone, whose QR keys depend on `spots.json` |
 | `src/core/floor` | A runner's own sections first (`mineFirst`) and each spot's state on the floor (`floorState`), from the runner's rows (D-103) | Read the clock or show a staff name to a guest |
+| `src/core/oplog` | The operational log's facts, derived from an order before and after a change (`orderFacts`), plus flag and settlement facts (D-109) | Carry a customer name, note, message, review or staff id |
+| `src/sim` | The twin (M18, M20): tickets from a day's log (`tickets.ts`), the seeded station model (`model.ts`, D-110), estimates and calibration (`estimate.ts`, `calibrate.ts`, D-111), the model from config alone and routing (`config-model.ts`, D-121), rehearsal of a change and what the log measured (`rehearse.ts`, D-122), the code proposer (`propose.ts`, D-123), the simulated season (`season.ts`, D-120, D-124), the store-level entries for `npm run twin` and the server (`twin.ts`, D-112) | Read the clock, call a model, or run on a Worker request (a rehearsal costs more than its 10 ms, D-122) |
 | `src/store` | The only module that touches SQL: migrations, queries, transactions, over a `SqlDriver` (`driver.ts`); `node.ts` is `node:sqlite` plus the file helpers (D-031) | Leak SQL or the driver outside its API, or import an engine in `store.ts` |
 | `src/worker` | The Cloudflare side: the Worker (`index.ts`), the Durable Object that is one install (`install.ts`: boot, demo mode, alarm), its SQL driver (`do-sql.ts`), bundled config (`config.ts`) (D-030 to D-035) | Hold a rule, or be imported by Node code |
 | `src/server` | HTTP routes, SSE streams per audience (order, counter, station, owner), auth sessions, static client | Hold business rules (delegate to core) |
@@ -41,8 +43,9 @@ functions, so all behaviour is unit-testable with no server.
 - **Config** (`config/business.json`, `config/catalog.json`, `config/stations.json`), validated at boot; a bad file
   stops the server with the path and the field. One business per install (D-009). Sample businesses live in
   `samples/<name>/` (the same three files plus a seeded `rush.json`).
-  - business: `{name, currency, timeZone, maxQtyPerLine?, retentionDays?, cashShortcuts?, phone?, address?}`; `retentionDays` (1 to
-    3650, default 30) is how long customer names and review text are kept (D-016); `currency` is an ISO 4217 code and
+  - business: `{name, currency, timeZone, maxQtyPerLine?, retentionDays?, oplogDays?, cashShortcuts?, phone?, address?}`; `retentionDays` (1 to
+    3650, default 30) is how long customer names and review text are kept (D-016); `oplogDays` (1 to 3650, default 400)
+    how long the operational log keeps its facts (D-109); `currency` is an ISO 4217 code and
     `timeZone` an IANA zone, both required with no default. `maxQtyPerLine` (1 to 10000, default 99) caps one line's
     quantity, and core refuses any order whose total isn't a safe integer (`total_too_large`). `cashShortcuts` lists
     the cash amounts the counter offers as one-tap "handed over" buttons, in major units of the currency (`[5, 10, 20,
@@ -72,7 +75,9 @@ functions, so all behaviour is unit-testable with no server.
     each in 7 days), `GET /api/events/all`, `POST /api/events`, `PUT` and `DELETE /api/events/:id` (`events.manage`;
     `400 bad_event`, `409 too_many_events`; D-084). The owner's insights carry `rooms: {open, totalMinor}` with a room zone.
   - theme (optional, `theme.json`, D-047) and strings (optional, `strings.<locale>.json`): the look and the customer's words, below.
-  - stations: `[{id, name, categories[], view?: "batch"|"jobs", speak: true|false, print: "ticket-80mm"|null}]`.
+  - stations: `[{id, name, categories[], view?: "batch"|"jobs", speak: true|false, print: "ticket-80mm"|null, staff?}]`.
+    `staff` (1 to 100) and an item's `prepSeconds` (1 to 86400) are read only by the station model; absent, they are
+    estimated from the log (D-110, D-111).
     `view` (default `batch`) is how the station screen shows its work: `batch` totals open lines across orders and
     speaks them as one batch (the core batch text); `jobs` shows one card per order, for work that belongs to one
     customer, such as a repair (D-013). `speak` says arrivals aloud: the whole batch once a burst settles, or each new job. A station is wherever work
@@ -161,13 +166,13 @@ A kiosk keeps everything in memory and resets by reloading, so nothing of one cu
 ## HTTP API (`src/server/app.ts`; JSON in and out, errors as `{error: <code>, message}`)
 | Who | Routes |
 |---|---|
-| Anyone | `GET /theme.css` (the tokens; ETag of build and theme version) · `GET /api/theme` (version, header style, logo, category icons, toggles, labels per locale, the computed `popular` tags and `etaMinutes`) · `GET /media/<file>` (only config-folder images the theme or catalog names) · `GET /api/catalog` (business `{name, currency, timeZone, maxQtyPerLine, lateMinutes, cashShortcutsMinor?, hours?}`, `payments: {upi}`, `zones?`, `extras?`, `filters?`, `left?` (today's counts), categories) · `POST /api/orders` `{clientKey, lines, customerName?, spot?}` (idempotent by `clientKey`; returns the order, its secret `key` and `lastEventId`) · `GET /api/tokens/:token` (today's status and whether it is ready, nothing else) · `POST /api/login` `{user, pin}` · `POST /api/logout` |
+| Anyone | `GET /theme.css` (the tokens; ETag of build and theme version) · `GET /api/theme` (version, header style, logo, category icons, toggles, labels per locale, the computed `popular` tags and `etaMinutes`) · `GET /media/<file>` (only config-folder images the theme or catalog names) · `GET /api/catalog` (business `{name, currency, timeZone, maxQtyPerLine, lateMinutes, cashShortcutsMinor?, hours?}`, `payments: {upi}`, `zones?`, `extras?`, `filters?`, `left?` (today's counts), categories) · `POST /api/orders` `{clientKey, lines, customerName?, spot?}` (idempotent by `clientKey`; returns the order, its secret `key` and `lastEventId`) · `GET /api/tokens/:token` (today's status and whether it is ready, nothing else) · `POST /api/login` `{user, pin}` · `POST /api/logout` · `GET /api/twin/timeline?limit=` (only while `features.twinPage` is on, else 404; `{entries}`, 1 to 100, 50 by default; roles only, no money; D-126) |
 | Customer, with `X-Order-Key` or `?key=` | `POST /api/orders/mine` `{orders: [{id, key}]}` (up to 20 refs, `400` past that; the customer view of each whose key matches, in the order asked, wrong, unknown or malformed refs left out; D-107) · `GET /api/orders/:id` · `POST /api/orders/:id/messages` (`{chip}` or `{text}` to the staff, with `ops.messages`; `429 too_soon` with `Retry-After`, `409 too_many_messages` or `messages_closed`, `403 messages_off`; D-104) · `PUT /api/orders/:id/lines` (edit) · `POST /api/orders/:id/claim` · `GET /api/orders/:id/upi` (`{intent}` for the exact total, `404 no_upi` if not offered) · `POST /api/orders/:id/review` `{rating: 1–5, text?}` (once, after completion; stores no customer details) |
-| Staff or owner session (confirm, top-up, add lines, advance, undo and served need a `counter` or `all` role) | `GET /api/orders` (open, plus completed ones whose guest waits for an answer within 30 minutes of closing, with `lastEventId`) · `POST /api/orders/:id/reply` (`{chip}` or `{text}`, power `orders.view`; D-104) · `GET /api/stations` (`{id, name, view, speak, print}` each) · `GET /api/stations/:id/orders` · `POST /api/stations/:id/ready` and `…/unready` `{lines: [{orderId, index}]}` (several orders at once; all checked before any changes; lines already in that state or served are left as they are) · `POST /api/orders/:id/confirm` `{method, amountMinor}` · `…/topup` `{method, amountMinor}` (only on a confirmed payment, at most what is owed: `409 overpay`) · `…/advance` · `…/undo` · `POST /api/orders/:id/lines` (add) · `…/lines/:index/served` · `GET /api/me` |
+| Staff or owner session (confirm, top-up, add lines, advance, undo and served need a `counter` or `all` role) | `GET /api/orders` (open, plus completed ones whose guest waits for an answer within 30 minutes of closing, with `lastEventId`) · `POST /api/orders/:id/reply` (`{chip}` or `{text}`, power `orders.view`; D-104) · `GET /api/stations` (`{id, name, view, speak, print}` each) · `GET /api/stations/:id/orders` · `POST /api/stations/:id/start`, `…/ready` and `…/unready` `{lines: [{orderId, index}]}` (start sets a line's `startedAt` once, D-108) (several orders at once; all checked before any changes; lines already in that state or served are left as they are) · `POST /api/orders/:id/confirm` `{method, amountMinor}` · `…/topup` `{method, amountMinor}` (only on a confirmed payment, at most what is owed: `409 overpay`) · `…/advance` · `…/undo` · `POST /api/orders/:id/lines` (add) · `…/lines/:index/served` · `GET /api/me` |
 | Owner session | `GET /api/owner/theme` (config theme, effective theme, whether overridden, contrast failures) · `PUT /api/owner/theme` (the override; 400 `bad_theme` names the field) · `DELETE /api/owner/theme` (reset to config) · `GET /api/staff` · `PUT /api/staff/:id` `{name, pin, role?}` (`counter`, `station` or `all`, the default; D-014) · `PUT /api/owner/items/:id` `{available?, count?}` (kept in the store, applied to the catalog and order rules at once; D-017; `count` is how many are left today, 0 sells out, `null` lifts the limit; D-068) · `GET /api/owner/orders?day=YYYY-MM-DD` (the day's orders in every status, default today, plus `regulars`: earlier visit days by name key; D-018) · `GET /api/owner/insights` (`{currency, timeZone, report, carry?: {lines, averageMs, maxMs}}`) · `GET /api/owner/reviews` (latest 50 with tokens, `count`, `averageRating`) · `GET /api/owner/export?from=&to=` (a day range, 7 days by default, 31 at most, as JSON with no sessions or PIN hashes; D-037, D-043) · with AI on only: `POST /api/owner/ask` `{question}` (1 to 500 characters; 30 an hour per session, `429 rate_limited`) → `{answer: {text, figures: [{key, label, value, unit}], unverified, grounded}}`, or `502` with `ai_timeout`, `ai_unreachable`, `ai_refused` or `ai_bad_reply` (D-027, D-028) |
-| By power (`src/core/levels.ts`; D-072 to D-076) | `GET /api/me` (any level: `{user, role, access, canRefund, refundLimitMinor?, powers}`) · `GET /api/hub` (anyone: the links the level may open, grouped; D-074) · `POST /api/orders/:id/refund` `{method, amountMinor}` (`refund`: a manager up to `managerRefundLimit` on one order, `403 refund_limit`; the owner any; `409 over_refund` / `bad_state`; D-071) · `PUT /api/menu/items/:id` (`menu.switch`, the same as the owner path) · `GET /api/flags` and `PUT /api/flags/:key` `{value}` (the look's by the owner, the system's by the admin, audited; D-075) · `GET /api/admin/health` (`telemetry`: counts, verdict, rows today, size, uptime, backup; D-076) · `GET /api/owner/ai` (`ai.ask`: `{on}`) · `GET /api/sections` (`orders.view`: `{on, edited, sections, zones, runners, staff}`) · `PUT /api/sections` `{sections: [{id?, name, spots: [name]}]}` (`sections.edit`; table sections only, `400 bad_sections` naming the field, `400 room_section`; D-102) · `PUT /api/sections/:id/runner` `{user | null}` (`orders.run`; for the business day; `404 no_such_section`, `400 bad_runner`; D-103) |
+| By power (`src/core/levels.ts`; D-072 to D-076) | `GET /api/me` (any level: `{user, role, access, canRefund, refundLimitMinor?, powers}`) · `GET /api/hub` (anyone: the links the level may open, grouped; D-074) · `POST /api/orders/:id/refund` `{method, amountMinor}` (`refund`: a manager up to `managerRefundLimit` on one order, `403 refund_limit`; the owner any; `409 over_refund` / `bad_state`; D-071) · `PUT /api/menu/items/:id` (`menu.switch`, the same as the owner path) · `GET /api/flags` and `PUT /api/flags/:key` `{value}` (the look's by the owner, the system's by the admin, audited; D-075) · `GET /api/admin/health` (`telemetry`: counts, verdict, rows today, size, uptime, backup; D-076) · `GET /api/owner/ai` (`ai.ask`: `{on}`) · `GET /api/sections` (`orders.view`: `{on, edited, sections, zones, runners, staff}`) · `PUT /api/sections` `{sections: [{id?, name, spots: [name]}]}` (`sections.edit`; table sections only, `400 bad_sections` naming the field, `400 room_section`; D-102) · `PUT /api/sections/:id/runner` `{user | null}` (`orders.run`; for the business day; `404 no_such_section`, `400 bad_runner`; D-103) · `GET /api/config/:kind` (`config.edit`; `catalog` or `stations`: `{kind, version, body}`, the body in force, which is also the export; D-113) · `GET /api/config/:kind/versions` (`{inForce, versions}`, newest 50, no bodies) · `PUT /api/config/:kind` `{body, why?}` (up to 256 KB; `400 bad_config` with the parser's where, expected and found) · `POST /api/config/:kind/restore` `{version, why?}` (a new version with the old body, checked again; `404 no_such_version`) · `GET /api/audit` (`proposals.decide`: the newest 100 rows of the one audit trail; D-114) · `GET /api/proposals` (`proposals.make`: newest 50, each with its `rollback`, plus the `levers`, `never` and `metrics` tables; expiry and the 7-day measure are worked out here; D-116) · `POST /api/proposals` `{change: {lever, target, to}, why, metric?, expiresInHours?}` (`400 never_lever`, `bad_change`, `bad_proposal`; D-115) · `POST /api/proposals/:id/approve`, `…/reject`, `…/revert` (`proposals.decide`; `409 bad_state`, `stale`, `moved`) · `POST /api/owner/ask` also takes `propose: true` and answers `{answer, proposals, refused}` (D-117) |
 
-Request bodies over 16 KB get `413 too_large`. Open SSE streams are capped at 3 per customer order and 5 per staff session (`429 too_many_streams`), and the
+Request bodies over 16 KB get `413 too_large` (256 KB under `/api/config/`). Open SSE streams are capped at 3 per customer order and 5 per staff session (`429 too_many_streams`), and the
 server accepts at most 1000 sockets. Rate limits (in memory, per install): 60 new orders a minute per client address, staff sessions exempt; 60 reads of `POST /api/orders/mine` a minute per address; 5 PIN
 attempts per address and user per 15 minutes, counted before the PIN is checked so parallel guesses can't slip past;
 10 attempts per user from any address lock that user out for 15 minutes, doubling each time up to 24 hours (anyone
@@ -205,12 +210,49 @@ it, and `tests/levels.test.ts` fails if this copy drifts from it.
 | `flags.look` | Flip the look and menu switches (the theme's features) |  |  | yes |  |
 | `flags.ops` | Flip the operations switches: UPI, counter first, guest messages, sections |  | yes | yes |  |
 | `ai.ask` | Ask the AI analyst (when it is on) |  |  | yes |  |
+| `config.edit` | Change the catalog and stations at run time, see their versions and restore one |  |  | yes |  |
+| `proposals.make` | Propose a change to an allowed lever, and read the proposals |  | yes | yes |  |
+| `proposals.decide` | Approve, reject or revert a proposal, and read the audit trail |  |  | yes |  |
 | `flags.system` | Flip the system switches: AI analyst on or off, retention days, showcase |  |  |  | yes |
 | `telemetry` | Read the install's health: requests, errors, streams, rows, size, uptime, backup |  |  |  | yes |
 | `hub` | Open the links hub at /admin and see the links your level may open | yes | yes | yes | yes |
 <!-- powers:end -->
 
+## A living config and proposals (D-113 to D-117)
+
+The catalog and stations are versions in the store (`config_versions`), seeded from the files: a file whose content
+differs from the newest version taken from it becomes the newest version at boot, so the files stay the seed and
+`GET /api/config/<kind>` is the export. Each change (`PUT /api/config/<kind>`, `POST /api/config/<kind>/restore`, an
+approved routing proposal) is checked by `parseCatalog`/`parseStations` against the other kind in force and stored as a
+new version with who, when, why. Every change to run-time data writes one row of `audit` (the old `flag_audit`, its rows
+kept as kind `flag`): flags, availability, counts, sections, catalog and stations versions, and proposals. An agent or a
+person proposes a change to a lever; the owner approves (it applies through the person's own function), rejects or
+reverts; an unanswered one expires; after 7 days a worse metric raises a proposed revert, never an automatic one. The
+table below is `src/core/levers.ts`; `tests/levers.test.ts` fails if this copy drifts from it.
+
+<!-- levers:start -->
+| Lever | May be proposed |
+|---|---|
+| `flag` | An operations switch (`ops.*`, not UPI) or a look and menu switch (`features.*`) |
+| `availability` | An item on or off |
+| `count` | How many of an item are left today, or no limit |
+| `sections` | The table sections and their spots (rooms stay in spots.json) |
+| `routing` | Which station prepares a category |
+
+| Never proposed | Why |
+|---|---|
+| `price` | Prices: a person changes them in the catalog by hand |
+| `payment` | Payment settings (UPI, card, the payee, whether the counter takes payment first): the deployment's and a person's own |
+| `money` | Money records: payments, refunds, room settlements, orders |
+| `staff` | Anything about a named member of staff: their record, PIN, role or the sections given to them |
+| `install` | The install's system switches (AI analyst, retention, showcase): the admin's own hand; what is made public (the twin page): the owner's |
+<!-- levers:end -->
+
 ## Field notes (append what the real world taught us; keep it short)
+- M20 face: the strings check reads keys with `[A-Za-z]+`, so a key with a digit (`rehP50`) is never seen as used; keys
+  carry no digits. `loadClient` serves only the extensions it knows, so `.json` was added for `/twin/season.json`.
+  `src/server/static.ts` reads files with `node:fs`, so a helper the Worker shares (`isTwinPath`) lives in `page.ts`. Python
+  scripts that write files on Windows write CRLF unless told `newline=""`; `.gitattributes` keeps the index LF anyway.
 - M16 part B: orders stored only their spot's label, so nothing could place an old order in a section once spots became
   editable; orders now keep `spotId` too, and `sectionOf` falls back to the label for orders taken before. A staff
   session lasts 12 hours, so a test that moves the clock to the next business day must sign in again. The staff page
@@ -390,3 +432,32 @@ it, and `tests/levels.test.ts` fails if this copy drifts from it.
 - M16 review: "the runner of the section" is not enough to reach a person: a runner whose phone is closed would get a guest's
   message alone and nobody would hear it. The streams module now counts open staff streams per user, and a message to an
   absent runner is sent to everyone. Presence costs no rows; it lives with the sockets.
+- M18: the demo seed draws each order's ready time (2 to 4 minutes) without regard to load, so a seeded day has no queue:
+  calibrating it is near-tautological (0% off). A calibration only means something on a day whose times came from real
+  work; a generated day with real queueing (tests/sim.test.ts) is the honest stand-in until a live day's log exists.
+- M18: `--env-file-if-exists` prints ".env not found. Continuing without it." on this Node build; it is noise, not an error.
+- M18: a Python edit on Windows writes CRLF unless the file is opened with `newline=''`; Biome then fails the gate on
+  every line. Open with `newline=''` (or let `biome check --write` fix it).
+- M18: on 2026-12-23 this machine's Playwright browsers were build 1260, not the 1228 that `@playwright/test` 1.61.1
+  expects, so `npm run e2e` failed every test at launch. Without downloading anything, the suite ran green against the
+  installed `chromium_headless_shell-1260` through an uncommitted config that sets `launchOptions.executablePath`.
+- M19: once any item had an availability switch, `withAvailability` rebuilt the catalog from its categories alone, so
+  `/api/catalog` lost `extras` and `filters` (the garden cafe's options and diet chips) until every switch was gone; it now
+  keeps the rest of the catalog. Found while making availability a lever a proposal moves.
+- M19: the analyst's fixture prompt sat 31 characters under its 5 KB budget, so any new instruction breaks a small local
+  model's context; the proposing rule is added only when the owner asks for proposals (D-117).
+- M19: a whole catalog does not fit the 16 KB body limit (the tea house's is 14 KB compact, a 300-item menu about 60 KB),
+  so `/api/config/*` takes up to 256 KB. A parsed catalog parses again to itself on every sample, which is what lets a
+  version be stored in parsed form and compared with the file at boot.
+- M20: the demo seed's "start preparing" (`advanceStatus` to preparing, 40 s after placing) starts every line at that
+  moment (D-108), so a seeded log said every station picked every ticket up in exactly 40 s and calibration drew its
+  pickups from that one value. Mark starts per station with `markStarted` and let it move the order to preparing.
+- M20: workerd's clock does not move while a request computes (`performance.now()` and `Date.now()` stand still between
+  I/O), so CPU inside the Durable Object can't be timed from inside. `tests/worker-twin.test.ts` times an internal probe
+  (`/__twin-cost`) from Node: a batch of runs minus a batch of none, the lowest of five. Generate the probe's data once
+  per object, or the batch of none carries the setup's noise and swamps what is measured (the first try read 0.0 ms).
+- M20: throughput counted in tickets reads a routing change as a loss or a gain: moving drinks to the tea counter merges
+  an order's two tickets into one. Units made don't move under routing and fall with anything that sells less, so the
+  twin's "not lower" guard counts units (D-122).
+- M20: a time jump in an API test past the session's lifetime makes every owner read answer without a body; sign in
+  again after moving the clock a week.

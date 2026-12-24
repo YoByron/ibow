@@ -318,11 +318,15 @@ test("a jobs station shows one card per customer's job, speaks each arrival and 
   await expect(ticket).toContainText("1 ×Battery Replacement (Express)");
   await bench.emulateMedia({ media: "screen" });
 
+  // One tap starts the job's open lines (D-108).
+  await jobA.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(jobA.getByTestId("started")).toHaveText("Started");
   await jobA.getByRole("button", { name: "Job ready" }).click();
   await expect(jobA).toHaveCount(0);
   await expect(jobB).toBeVisible();
   const order = (await openOrders(s)).find((o) => o.id === a.id);
   expect(order?.lines.map((l) => l.ready)).toEqual([true, false]);
+  expect(order?.lines[0]?.startedAt).toBeGreaterThan(0);
 
   // The counter sees the job's money in the business's own currency.
   // Station staff see only the stations; the counter needs a counter role (here the owner's).
@@ -333,4 +337,34 @@ test("a jobs station shows one card per customer's job, speaks each arrival and 
   // The workshop started the job, so it is in preparation (D-097).
   await counter.getByRole("button", { name: /^Preparing / }).click();
   await expect(counter.getByTestId(`order-${a.token}`)).toContainText("Due AED 475");
+});
+
+test("a station starts work with one tap per batch row or job card; the time is kept once and the guest sees nothing new", async ({
+  browser,
+}) => {
+  server = await startServer("tea-house");
+  const s = server;
+  await addStaff(s, "kitchen-1", "3579", "station");
+  const kitchen = await openScreen(await staffContext(browser), s.base, "kitchen-1", "3579", "#/station/kitchen");
+  const a = await apiOrder(s.base, [{ itemId: "masala-soda", qty: 2 }]);
+  const row = kitchen.getByTestId("item-masala-soda");
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Start Masala Soda" }).click();
+  await expect(row.getByTestId("started")).toHaveText("Started");
+  const started = (await openOrders(s)).find((o) => o.id === a.id);
+  expect(started?.status).toBe("preparing");
+  const at = started?.lines[0]?.startedAt as number;
+  expect(at).toBeGreaterThan(0);
+
+  // A new order of the same dish puts Start back on the row; tapping it leaves the first order's time as it was.
+  const b = await apiOrder(s.base, [{ itemId: "masala-soda", qty: 1 }]);
+  await expect(row.getByRole("button", { name: "Start Masala Soda" })).toBeVisible();
+  await row.getByRole("button", { name: "Start Masala Soda" }).click();
+  await expect(row.getByTestId("started")).toBeVisible();
+  const both = await openOrders(s);
+  expect(both.find((o) => o.id === a.id)?.lines[0]?.startedAt).toBe(at);
+  expect(both.find((o) => o.id === b.id)?.lines[0]?.startedAt).toBeGreaterThanOrEqual(at);
+
+  const guest = await fetch(`${s.base}/api/tokens/${a.token}`);
+  expect(JSON.stringify(await guest.json())).not.toContain("started");
 });

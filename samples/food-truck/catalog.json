@@ -8,30 +8,35 @@
         {
           "id": "paneer-tikka-wrap",
           "name": "Paneer Tikka Wrap",
-          "price": 18000
+          "price": 18000,
+          "prepSeconds": 300
         },
         {
           "id": "chicken-tikka-wrap",
           "name": "Chicken Tikka Wrap",
-          "price": 22000
+          "price": 22000,
+          "prepSeconds": 300
         },
         {
           "id": "grilled-veg-burger",
           "name": "Grilled Veg Burger",
           "icon": "hamburger",
-          "price": 16000
+          "price": 16000,
+          "prepSeconds": 360
         },
         {
           "id": "smash-chicken-burger",
           "name": "Smash Chicken Burger",
           "icon": "hamburger",
-          "price": 24000
+          "price": 24000,
+          "prepSeconds": 360
         },
         {
           "id": "corn-on-the-cob",
           "name": "Corn on the Cob",
           "price": 9000,
-          "available": false
+          "available": false,
+          "prepSeconds": 240
         }
       ]
     },
@@ -53,22 +58,26 @@
               "size": "Large",
               "price": 13000
             }
-          ]
+          ],
+          "prepSeconds": 240
         },
         {
           "id": "onion-rings",
           "name": "Onion Rings",
-          "price": 11000
+          "price": 11000,
+          "prepSeconds": 270
         },
         {
           "id": "chicken-strips",
           "name": "Chicken Strips",
-          "price": 19000
+          "price": 19000,
+          "prepSeconds": 360
         },
         {
           "id": "veg-fritters",
           "name": "Veg Fritters",
-          "price": 10000
+          "price": 10000,
+          "prepSeconds": 300
         }
       ]
     },
@@ -89,17 +98,20 @@
               "size": "L",
               "price": 9000
             }
-          ]
+          ],
+          "prepSeconds": 45
         },
         {
           "id": "mango-shake",
           "name": "Mango Shake",
-          "price": 12000
+          "price": 12000,
+          "prepSeconds": 90
         },
         {
           "id": "bottled-water",
           "name": "Bottled Water",
-          "price": 2000
+          "price": 2000,
+          "prepSeconds": 10
         }
       ]
     }

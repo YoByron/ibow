@@ -57,6 +57,7 @@ describe("the list", () => {
     expect(ids("admin")).toEqual(["storefront", "kiosk", "health", "system-switches"]);
     expect(ids("owner")).not.toContain("health");
     expect(ids("owner")).toContain("owner-appearance");
+    expect(ids("owner")).toContain("owner-proposals");
   });
 
   test("the owner is offered one link to the switches page, not one per scope", () => {

@@ -4,7 +4,8 @@
     "name": "Tea / Coffee",
     "categories": ["tea-coffee"],
     "speak": true,
-    "print": null
+    "print": null,
+    "staff": 1
   },
   {
     "id": "kitchen",
@@ -25,6 +26,7 @@
       "sandwich"
     ],
     "speak": true,
-    "print": "ticket-80mm"
+    "print": "ticket-80mm",
+    "staff": 3
   }
 ]

@@ -15,7 +15,9 @@ import { loadConfig } from "../core/config.ts";
 import type { DemoRush } from "../demo/seed.ts";
 import { type LookBundle, lookFromBundle } from "../server/theme.ts";
 
-export const config = loadConfig({ business, catalog, stations, spots });
+/** The bundled files as read, for what parses them again (the twin's cost probe, `/__twin-cost`). */
+export const raw = { business, catalog, stations, spots };
+export const config = loadConfig(raw);
 /** The theme, strings and images of the config folder, bundled at deploy time by scripts/bundle-look.ts (D-052). */
 export const looks = lookFromBundle(look as unknown as LookBundle);
 export const rush = rushJson as unknown as DemoRush;

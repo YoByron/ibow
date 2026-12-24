@@ -94,11 +94,21 @@ const app = createApp({
   now: clock.now,
   ...(demoPins ? { demo: { pins: demoPins } } : {}),
   ...(ai ? { ai } : {}),
+  // Plain Node can afford a rehearsal: proposals are rehearsed and measured, and the owner may ask the twin (D-122).
+  twin: true,
 });
 
 // Customer names, review text and notes are cleared after retentionDays (the admin's switch, else business.json): now,
-// then every hour.
-startRetention({ store, days: app.retentionDays, now: clock.now, timeZone: config.business.timeZone });
+// then every hour. On a demo the twin looks for a change worth proposing on the same pass, once per new day of log
+// (D-123); a real install's twin runs only when the owner asks.
+startRetention({
+  store,
+  days: app.retentionDays,
+  oplogDays: config.business.oplogDays,
+  now: clock.now,
+  timeZone: config.business.timeZone,
+  ...(store.isDemo() ? { onRun: () => app.runTwin() } : {}),
+});
 // A demo that keeps its database (demo-serve) is brought up to the clock now and every hour, so a new day never opens on
 // an empty Today (D-086). A real install has no demo mark and never gets here.
 const demoRush = store.isDemo() ? (readConfig("rush.json", true) as DemoRush | undefined) : undefined;

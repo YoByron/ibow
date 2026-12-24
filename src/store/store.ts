@@ -17,6 +17,7 @@ import {
 } from "../core/insights.ts";
 import type { Level } from "../core/levels.ts";
 import type { OrderMessage } from "../core/messages.ts";
+import { type OpData, type OpFact, type OpKind, orderFacts, type StoredFact } from "../core/oplog.ts";
 import {
   type LineExtra,
   type Order,
@@ -26,6 +27,7 @@ import {
   type StatusChange,
 } from "../core/orders.ts";
 import type { Payment, PaymentMethod, Refund, TopUp } from "../core/payments.ts";
+import type { Proposal } from "../core/proposals.ts";
 import type { Review } from "../core/reviews.ts";
 import type { RoomBillMove, RoomSettlement } from "../core/rooms.ts";
 import { nextToken, type TokenCounter } from "../core/tokens.ts";
@@ -91,6 +93,46 @@ export interface FlagAuditRow {
   key: string;
   from: FlagValue | null;
   to: FlagValue;
+}
+
+/**
+ * What an audit row is about (D-114): a flag (D-075, D-101), a run-time datum, a config version, a proposal, or a run of
+ * the twin (D-123: `to` is `{text, figures}`, a code-built sentence and the figures it uses, no person named).
+ */
+export type AuditKind = "flag" | "availability" | "count" | "sections" | "catalog" | "stations" | "proposal" | "twin";
+
+/** One change to run-time data: who, when, at what level, what from and to, and why (a proposal's id when one moved it). */
+export interface AuditEntry {
+  at: number;
+  by: string;
+  level: Level;
+  kind: AuditKind;
+  key: string;
+  from: unknown;
+  to: unknown;
+  why?: string;
+  proposal?: number;
+}
+
+export interface AuditRow extends AuditEntry {
+  id: number;
+}
+
+/** The run-time config kinds kept as versions (D-113). */
+export type ConfigKind = "catalog" | "stations";
+
+/** Where a config version came from: the config file at boot, a person, an approved proposal or a restore. */
+export type ConfigSource = "file" | "person" | "proposal" | "restore";
+
+export interface ConfigVersion {
+  kind: ConfigKind;
+  version: number;
+  at: number;
+  by: string;
+  level: Level;
+  source: ConfigSource;
+  why?: string;
+  proposal?: number;
 }
 
 /** What a process counted since its last flush: requests, 5xx answers, rows written, and per route a count, total and worst time. */
@@ -276,11 +318,45 @@ export interface Store {
     by: string;
     level: Level;
     at: number;
+    why?: string;
+    proposal?: number;
   }): FlagChange | undefined;
   /** Records changes made elsewhere (the theme's features, saved with the Appearance) in the same audit. */
-  auditFlags(changes: readonly FlagChange[], by: string, level: Level, at: number): void;
+  auditFlags(
+    changes: readonly FlagChange[],
+    by: string,
+    level: Level,
+    at: number,
+    note?: { why?: string; proposal?: number },
+  ): void;
   /** The latest flag changes, newest first. */
   flagAudit(limit: number): FlagAuditRow[];
+  /** The operational log's facts of one business day (D-109), in time order: one range on the day index. */
+  oplogDay(day: string): StoredFact[];
+  /** Deletes the facts of business days before the one `before` falls on, and returns how many went. */
+  pruneOplog(before: number): number;
+  /** Writes one row of the audit trail (D-114). */
+  addAudit(entry: AuditEntry): void;
+  /** The latest rows of the audit trail, newest first, of one kind or of all. */
+  auditTrail(limit: number, kind?: AuditKind): AuditRow[];
+  /**
+   * Stores a new version of a config kind with the audit row that names it (`v<N>`, from the version before), in one
+   * transaction; returns it. Versions count from 1 per kind.
+   */
+  addConfigVersion(v: Omit<ConfigVersion, "version"> & { body: string }): ConfigVersion;
+  /** The newest versions of a kind, newest first, without their bodies. */
+  configVersions(kind: ConfigKind, limit: number): ConfigVersion[];
+  /** One version with its body, or undefined. */
+  configVersion(kind: ConfigKind, version: number): (ConfigVersion & { body: string }) | undefined;
+  /** The newest version of a kind (`source`: the newest from that source), or undefined before the first. */
+  latestConfig(kind: ConfigKind, source?: ConfigSource): (ConfigVersion & { body: string }) | undefined;
+  /** Stores a new proposal and returns it with its id. */
+  addProposal(p: Omit<Proposal, "id">): Proposal;
+  proposal(id: number): Proposal | undefined;
+  /** Rewrites a stored proposal (its state, decision or measure). */
+  saveProposal(p: Proposal): void;
+  /** The newest proposals, newest first. */
+  proposals(limit: number): Proposal[];
   /** Adds one process's counts to an hour's row (D-076): one row per hour, written at most every half minute. */
   addTelemetry(hour: number, add: TelemetryAdd): void;
   /** The stored hours from `fromHour` on, oldest first, and the oldest ones are dropped (`keepFromHour`). */
@@ -487,6 +563,46 @@ const MIGRATIONS: readonly string[] = [
   "ALTER TABLE orders ADD COLUMN messages TEXT;",
   // Completed orders with a thread (D-104), so the staff snapshot finds those whose guest waits without a scan.
   "CREATE INDEX orders_done_messages ON orders (created_at) WHERE status = 'completed' AND messages IS NOT NULL;",
+  // The twin's senses and memory (M18): when work on a line started (D-108), and the operational log, one append-only
+  // row per fact with no personal field, found by business day for reading a day and pruning old ones (D-109).
+  // No AUTOINCREMENT: it would write sqlite_sequence on every insert, and pruning only ever removes the oldest rows.
+  `ALTER TABLE order_lines ADD COLUMN started_at INTEGER;
+   CREATE TABLE oplog (
+     id INTEGER PRIMARY KEY,
+     at INTEGER NOT NULL,
+     day TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     order_id TEXT,
+     line INTEGER,
+     station TEXT,
+     item TEXT,
+     qty INTEGER,
+     amount_minor INTEGER,
+     method TEXT,
+     data TEXT
+   );
+   CREATE INDEX oplog_day ON oplog (day);`,
+  // A living config (D-113, D-114, D-116): the flag audit becomes the one audit trail (its rows kept, as kind 'flag'),
+  // catalog and stations become versions seeded from the files, and proposals are kept as one JSON row each.
+  `ALTER TABLE flag_audit RENAME TO audit;
+   ALTER TABLE audit ADD COLUMN kind TEXT NOT NULL DEFAULT 'flag';
+   ALTER TABLE audit ADD COLUMN why TEXT;
+   ALTER TABLE audit ADD COLUMN proposal INTEGER;
+   CREATE INDEX audit_kind ON audit (kind, id);
+   CREATE TABLE config_versions (
+     kind TEXT NOT NULL,
+     version INTEGER NOT NULL,
+     at INTEGER NOT NULL,
+     by_user TEXT NOT NULL,
+     level TEXT NOT NULL,
+     source TEXT NOT NULL,
+     why TEXT,
+     proposal INTEGER,
+     body TEXT NOT NULL,
+     PRIMARY KEY (kind, version)
+   );
+   CREATE INDEX config_versions_source ON config_versions (kind, source, version);
+   CREATE TABLE proposals (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL);`,
 ];
 
 /** How many of the newest orders the best-seller query reads, and how many waits the median reads: the cost is bounded. */
@@ -675,6 +791,7 @@ function rowToLine(l: Row): OrderLine {
   };
   if (l.extras !== null) line.extras = JSON.parse(l.extras as string) as LineExtra[];
   if (l.note !== null) line.note = l.note as string;
+  if (l.started_at !== null && l.started_at !== undefined) line.startedAt = l.started_at as number;
   if (l.ready_at !== null) line.readyAt = l.ready_at as number;
   if (l.served_at !== null) line.servedAt = l.served_at as number;
   if (l.served_by !== null && l.served_by !== undefined) line.servedBy = l.served_by as string;
@@ -702,9 +819,24 @@ export function createStore(d: SqlDriver): Store {
       "INSERT INTO flags (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
     ),
     putAudit: d.prepare(
-      "INSERT INTO flag_audit (at, by_user, level, key, from_value, to_value) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO audit (at, by_user, level, key, from_value, to_value, kind, why, proposal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ),
-    audit: d.prepare("SELECT * FROM flag_audit ORDER BY id DESC LIMIT ?"),
+    audit: d.prepare("SELECT * FROM audit WHERE kind = 'flag' ORDER BY id DESC LIMIT ?"),
+    auditAll: d.prepare("SELECT * FROM audit ORDER BY id DESC LIMIT ?"),
+    auditKind: d.prepare("SELECT * FROM audit WHERE kind = ? ORDER BY id DESC LIMIT ?"),
+    putVersion: d.prepare(
+      "INSERT INTO config_versions (kind, version, at, by_user, level, source, why, proposal, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ),
+    versions: d.prepare(
+      "SELECT kind, version, at, by_user, level, source, why, proposal FROM config_versions WHERE kind = ? ORDER BY version DESC LIMIT ?",
+    ),
+    version: d.prepare("SELECT * FROM config_versions WHERE kind = ? AND version = ?"),
+    latestVersion: d.prepare("SELECT * FROM config_versions WHERE kind = ? ORDER BY version DESC LIMIT 1"),
+    latestFrom: d.prepare("SELECT * FROM config_versions WHERE kind = ? AND source = ? ORDER BY version DESC LIMIT 1"),
+    putProposal: d.prepare("INSERT INTO proposals (status, at, data) VALUES (?, ?, ?) RETURNING id"),
+    setProposal: d.prepare("UPDATE proposals SET status = ?, data = ? WHERE id = ?"),
+    getProposal: d.prepare("SELECT id, data FROM proposals WHERE id = ?"),
+    listProposals: d.prepare("SELECT id, data FROM proposals ORDER BY id DESC LIMIT ?"),
     hour: d.prepare("SELECT * FROM telemetry_hours WHERE hour = ?"),
     putHour: d.prepare(
       `INSERT INTO telemetry_hours (hour, requests, errors, rows_written, routes) VALUES (?, ?, ?, ?, ?)
@@ -841,8 +973,8 @@ export function createStore(d: SqlDriver): Store {
     lineStations: d.prepare("SELECT DISTINCT station_id FROM order_lines WHERE order_id = ?"),
     deleteLines: d.prepare("DELETE FROM order_lines WHERE order_id = ?"),
     insertLine: d.prepare(
-      `INSERT INTO order_lines (order_id, idx, item_id, name, size, qty, unit_minor, station_id, served, ready, extras, note, ready_at, served_at, served_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO order_lines (order_id, idx, item_id, name, size, qty, unit_minor, station_id, served, ready, extras, note, ready_at, served_at, served_by, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     history: d.prepare("SELECT * FROM status_changes WHERE order_id = ? ORDER BY seq"),
     deleteHistory: d.prepare("DELETE FROM status_changes WHERE order_id = ?"),
@@ -869,6 +1001,12 @@ export function createStore(d: SqlDriver): Store {
     insertTopUp: d.prepare(
       "INSERT INTO payment_top_ups (order_id, seq, method, amount_minor, at, by_staff, day, local_min) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ),
+    insertFact: d.prepare(
+      `INSERT INTO oplog (at, day, kind, order_id, line, station, item, qty, amount_minor, method, data)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    factsOfDay: d.prepare("SELECT * FROM oplog WHERE day = ? ORDER BY at, id"),
+    pruneFacts: d.prepare("DELETE FROM oplog WHERE day < ?"),
     insertEvent: d.prepare(
       "INSERT INTO events (type, at, order_id, stations, data) VALUES (?, ?, ?, ?, ?) RETURNING id",
     ),
@@ -908,6 +1046,33 @@ export function createStore(d: SqlDriver): Store {
   };
 
   const tx = <T>(fn: () => T): T => d.tx(fn);
+  const putAudit = (e: AuditEntry): void => {
+    q.putAudit.run(
+      e.at,
+      e.by,
+      e.level,
+      e.key,
+      e.from === undefined || e.from === null ? null : JSON.stringify(e.from),
+      JSON.stringify(e.to ?? null),
+      e.kind,
+      e.why ?? null,
+      e.proposal ?? null,
+    );
+  };
+  const versionOf = (r: Row): ConfigVersion => ({
+    kind: r.kind as ConfigKind,
+    version: r.version as number,
+    at: r.at as number,
+    by: r.by_user as string,
+    level: r.level as Level,
+    source: r.source as ConfigSource,
+    ...(r.why === null ? {} : { why: r.why as string }),
+    ...(r.proposal === null ? {} : { proposal: r.proposal as number }),
+  });
+  const proposalOf = (r: Row): Proposal => ({
+    ...(JSON.parse(r.data as string) as Omit<Proposal, "id">),
+    id: r.id as number,
+  });
 
   function readOrder(id: string): { order: Order; secret: string } | undefined {
     const row = q.order.get(id) as Row | undefined;
@@ -1017,6 +1182,7 @@ export function createStore(d: SqlDriver): Store {
         l.readyAt ?? null,
         l.servedAt ?? null,
         l.servedBy ?? null,
+        l.startedAt ?? null,
       );
     });
     q.deleteHistory.run(order.id);
@@ -1048,6 +1214,25 @@ export function createStore(d: SqlDriver): Store {
         p.state === "confirmed" ? p.by : null,
         zoned(p.at).day,
         zoned(p.at).min,
+      );
+    }
+  }
+
+  /** Appends facts to the operational log (D-109), each under its business day (UTC before the zone is known). */
+  function appendFacts(facts: readonly OpFact[]): void {
+    for (const f of facts) {
+      q.insertFact.run(
+        f.at,
+        zoned(f.at).day ?? new Date(f.at).toISOString().slice(0, 10),
+        f.kind,
+        f.orderId ?? null,
+        f.line ?? null,
+        f.station ?? null,
+        f.item ?? null,
+        f.qty ?? null,
+        f.amountMinor ?? null,
+        f.method ?? null,
+        f.data === undefined ? null : JSON.stringify(f.data),
       );
     }
   }
@@ -1201,7 +1386,9 @@ export function createStore(d: SqlDriver): Store {
 
   /** Persists a changed order and appends its event; the caller holds the transaction. */
   function writeOrder(order: Order, type: EventType, now: number): StoredEvent {
-    const before = (q.lineStations.all(order.id) as Row[]).map((r) => r.station_id as string);
+    // The stored order, to log what this change did (D-109): a handful of small reads, no write.
+    const stored = readOrder(order.id)?.order;
+    const before = [...new Set(stored?.lines.map((l) => l.stationId) ?? [])];
     const changed = q.updateOrder.run(
       order.customerName ?? null,
       order.status,
@@ -1211,8 +1398,9 @@ export function createStore(d: SqlDriver): Store {
     );
     if (changed.changes !== 1) throw new Error(`saveOrder: expected a stored order ${order.id}, found none`);
     const day = (q.order.get(order.id) as Row).day as string;
-    spendCounts(day, () => (q.lines.all(order.id) as Row[]).map(rowToLine), order.lines);
+    spendCounts(day, () => stored?.lines ?? [], order.lines);
     writeParts(order);
+    appendFacts(orderFacts(stored, order, now));
     return appendEvent(order, type, now, before);
   }
 
@@ -1278,6 +1466,7 @@ export function createStore(d: SqlDriver): Store {
           order.spotId ?? null,
         );
         writeParts(order);
+        appendFacts(orderFacts(undefined, order, input.now));
         const event = appendEvent(order, "order.created", input.now, []);
         return { order, secret: input.secret, created: true, event };
       });
@@ -1340,6 +1529,16 @@ export function createStore(d: SqlDriver): Store {
         const orderIds = orders.map((o) => o.id);
         q.settlementOrders.run(JSON.stringify(orderIds), id);
         const events = orders.map((o) => writeOrder(o, "order.updated", settlement.at));
+        // A marker of the checkout: the money itself is each order's own payment.confirmed fact, so never add the two.
+        appendFacts([
+          {
+            at: settlement.at,
+            kind: "room.settled",
+            amountMinor: settlement.amountMinor,
+            method: settlement.method,
+            data: { room: settlement.room, orders: orderIds.length },
+          },
+        ]);
         return { settlement: { ...settlement, id, orderIds }, events };
       });
     },
@@ -1642,6 +1841,7 @@ export function createStore(d: SqlDriver): Store {
           .prepare("SELECT id, room, label, at, by_user, level, method, amount_minor, orders FROM room_settlements")
           .all(),
         reviews: ofRange("reviews"),
+        oplog: d.prepare("SELECT * FROM oplog WHERE day >= ? AND day <= ? ORDER BY id").all(fromDay, toDay),
         staff: all("staff", "id, name, role"),
         calendar_events: all("calendar_events", "id, data, created_at"),
         item_availability: all("item_availability"),
@@ -1687,22 +1887,125 @@ export function createStore(d: SqlDriver): Store {
       );
     },
 
-    setFlag({ key, value, from, by, level, at }) {
+    setFlag({ key, value, from, by, level, at, why, proposal }) {
       return tx(() => {
         if (from === value) return undefined;
         q.putFlag.run(key, JSON.stringify(value));
-        q.putAudit.run(at, by, level, key, JSON.stringify(from), JSON.stringify(value));
+        q.putAudit.run(
+          at,
+          by,
+          level,
+          key,
+          JSON.stringify(from),
+          JSON.stringify(value),
+          "flag",
+          why ?? null,
+          proposal ?? null,
+        );
+        appendFacts([{ at, kind: "flag", data: { key, from, to: value } }]);
         return { key, from, to: value };
       });
     },
 
-    auditFlags(changes, by, level, at) {
+    auditFlags(changes, by, level, at, note) {
       tx(() => {
         for (const c of changes) {
-          q.putAudit.run(at, by, level, c.key, c.from === null ? null : JSON.stringify(c.from), JSON.stringify(c.to));
+          q.putAudit.run(
+            at,
+            by,
+            level,
+            c.key,
+            c.from === null ? null : JSON.stringify(c.from),
+            JSON.stringify(c.to),
+            "flag",
+            note?.why ?? null,
+            note?.proposal ?? null,
+          );
         }
+        appendFacts(changes.map((c) => ({ at, kind: "flag" as const, data: { key: c.key, from: c.from, to: c.to } })));
       });
     },
+
+    oplogDay(day) {
+      return (q.factsOfDay.all(day) as Row[]).map((r) => {
+        const f: StoredFact = { id: r.id as number, day: r.day as string, at: r.at as number, kind: r.kind as OpKind };
+        if (r.order_id !== null) f.orderId = r.order_id as string;
+        if (r.line !== null) f.line = r.line as number;
+        if (r.station !== null) f.station = r.station as string;
+        if (r.item !== null) f.item = r.item as string;
+        if (r.qty !== null) f.qty = r.qty as number;
+        if (r.amount_minor !== null) f.amountMinor = r.amount_minor as number;
+        const m = method(r.method);
+        if (m !== undefined) f.method = m;
+        if (r.data !== null) f.data = JSON.parse(r.data as string) as OpData;
+        return f;
+      });
+    },
+
+    pruneOplog(before) {
+      const day = zoned(before).day ?? new Date(before).toISOString().slice(0, 10);
+      return Number(q.pruneFacts.run(day).changes);
+    },
+    addAudit: (e) => putAudit(e),
+
+    auditTrail: (limit, kind) =>
+      ((kind === undefined ? q.auditAll.all(limit) : q.auditKind.all(kind, limit)) as Row[]).map((r) => ({
+        id: r.id as number,
+        at: r.at as number,
+        by: r.by_user as string,
+        level: r.level as Level,
+        kind: r.kind as AuditKind,
+        key: r.key as string,
+        from: r.from_value === null ? null : (JSON.parse(r.from_value as string) as unknown),
+        to: JSON.parse(r.to_value as string) as unknown,
+        ...(r.why === null ? {} : { why: r.why as string }),
+        ...(r.proposal === null ? {} : { proposal: r.proposal as number }),
+      })),
+
+    addConfigVersion(v) {
+      return tx(() => {
+        const prev = q.latestVersion.get(v.kind) as Row | undefined;
+        const version = ((prev?.version as number | undefined) ?? 0) + 1;
+        q.putVersion.run(v.kind, version, v.at, v.by, v.level, v.source, v.why ?? null, v.proposal ?? null, v.body);
+        putAudit({
+          at: v.at,
+          by: v.by,
+          level: v.level,
+          kind: v.kind,
+          key: `v${version}`,
+          from: prev === undefined ? null : (prev.version as number),
+          to: version,
+          ...(v.why === undefined ? {} : { why: v.why }),
+          ...(v.proposal === undefined ? {} : { proposal: v.proposal }),
+        });
+        const { body: _body, ...meta } = v;
+        return { ...meta, version };
+      });
+    },
+
+    configVersions: (kind, limit) => (q.versions.all(kind, limit) as Row[]).map(versionOf),
+    configVersion(kind, version) {
+      const r = q.version.get(kind, version) as Row | undefined;
+      return r === undefined ? undefined : { ...versionOf(r), body: r.body as string };
+    },
+    latestConfig(kind, source) {
+      const r = (source === undefined ? q.latestVersion.get(kind) : q.latestFrom.get(kind, source)) as Row | undefined;
+      return r === undefined ? undefined : { ...versionOf(r), body: r.body as string };
+    },
+
+    addProposal(p) {
+      const id = (q.putProposal.get(p.status, p.at, JSON.stringify(p)) as Row).id as number;
+      return { ...p, id };
+    },
+    proposal(id) {
+      const r = q.getProposal.get(id) as Row | undefined;
+      return r === undefined ? undefined : proposalOf(r);
+    },
+    saveProposal(p) {
+      const { id, ...data } = p;
+      q.setProposal.run(p.status, JSON.stringify(data), id);
+    },
+    proposals: (limit) => (q.listProposals.all(limit) as Row[]).map(proposalOf),
 
     flagAudit: (limit) =>
       (q.audit.all(limit) as Row[]).map((r) => ({

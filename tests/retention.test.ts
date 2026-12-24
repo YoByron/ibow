@@ -208,7 +208,7 @@ describe("retention", () => {
       raw.exec("DROP TABLE scratch");
       // Back to schema 7, the last before the VACUUM step: undo the migrations after it (the retention mark, the day totals, the local fields, the theme override).
       raw.exec(
-        "DROP INDEX orders_done_messages; ALTER TABLE orders DROP COLUMN messages; DROP TABLE section_runners; DROP TABLE sections; ALTER TABLE order_lines DROP COLUMN served_by; ALTER TABLE orders DROP COLUMN spot_id; DROP TABLE room_bill_moves; DROP TABLE calendar_events; DROP TABLE room_settlements; DROP INDEX orders_room_open; ALTER TABLE orders DROP COLUMN pays_first; ALTER TABLE orders DROP COLUMN room; ALTER TABLE orders DROP COLUMN room_settled; DROP TABLE meta; DROP TABLE telemetry_hours; DROP TABLE flag_audit; DROP TABLE flags; DROP TABLE payment_refunds; DROP TABLE daily_counts; DROP TABLE theme_override; DROP TABLE day_totals; DROP TABLE retention; DROP INDEX reviews_at; DROP INDEX payments_day; DROP INDEX payment_top_ups_day; DROP INDEX orders_unlocal; DROP INDEX payments_unlocal; DROP INDEX payment_top_ups_unlocal;" +
+        "DROP TABLE proposals; DROP TABLE config_versions; DROP INDEX audit_kind; ALTER TABLE audit RENAME TO flag_audit; DROP INDEX oplog_day; DROP TABLE oplog; ALTER TABLE order_lines DROP COLUMN started_at; DROP INDEX orders_done_messages; ALTER TABLE orders DROP COLUMN messages; DROP TABLE section_runners; DROP TABLE sections; ALTER TABLE order_lines DROP COLUMN served_by; ALTER TABLE orders DROP COLUMN spot_id; DROP TABLE room_bill_moves; DROP TABLE calendar_events; DROP TABLE room_settlements; DROP INDEX orders_room_open; ALTER TABLE orders DROP COLUMN pays_first; ALTER TABLE orders DROP COLUMN room; ALTER TABLE orders DROP COLUMN room_settled; DROP TABLE meta; DROP TABLE telemetry_hours; DROP TABLE flag_audit; DROP TABLE flags; DROP TABLE payment_refunds; DROP TABLE daily_counts; DROP TABLE theme_override; DROP TABLE day_totals; DROP TABLE retention; DROP INDEX reviews_at; DROP INDEX payments_day; DROP INDEX payment_top_ups_day; DROP INDEX orders_unlocal; DROP INDEX payments_unlocal; DROP INDEX payment_top_ups_unlocal;" +
           "ALTER TABLE orders DROP COLUMN local_min; ALTER TABLE payments DROP COLUMN day; ALTER TABLE payments DROP COLUMN local_min;" +
           "ALTER TABLE payment_top_ups DROP COLUMN day; ALTER TABLE payment_top_ups DROP COLUMN local_min;" +
           "ALTER TABLE orders DROP COLUMN spot; ALTER TABLE order_lines DROP COLUMN extras; ALTER TABLE order_lines DROP COLUMN note; ALTER TABLE order_lines DROP COLUMN ready_at; ALTER TABLE order_lines DROP COLUMN served_at; PRAGMA user_version = 7",
@@ -218,6 +218,38 @@ describe("retention", () => {
       expect(readFileSync(path).toString("latin1")).toContain("Oldfreepagename");
       openStore(path).close();
       expect(readFileSync(path).toString("latin1")).not.toContain("Oldfreepagename");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("an install upgrading to the one audit trail keeps every flag change, read back as kind flag (D-114)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ibow-audit-"));
+    try {
+      const path = join(dir, "ibow.db");
+      openStore(path).close();
+      const raw = new DatabaseSync(path);
+      const version = (raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+      // Back to the schema before the living config, with a flag change recorded the old way.
+      raw.exec(
+        `DROP TABLE proposals; DROP TABLE config_versions; DROP INDEX audit_kind; ALTER TABLE audit DROP COLUMN proposal; ALTER TABLE audit DROP COLUMN why; ALTER TABLE audit DROP COLUMN kind; ALTER TABLE audit RENAME TO flag_audit; PRAGMA user_version = ${version - 1}`,
+      );
+      raw.exec(
+        "INSERT INTO flag_audit (at, by_user, level, key, from_value, to_value) VALUES (1000, 'owner', 'owner', 'features.reviews', 'true', 'false')",
+      );
+      raw.close();
+      const store = openStore(path);
+      expect(store.auditTrail(10, "flag")).toEqual([
+        expect.objectContaining({
+          at: 1000,
+          by: "owner",
+          kind: "flag",
+          key: "features.reviews",
+          from: true,
+          to: false,
+        }),
+      ]);
+      store.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

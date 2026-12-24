@@ -1,0 +1,1022 @@
+{
+  "sample": "tea-house",
+  "days": 30,
+  "seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009,
+    1010,
+    1011,
+    1012,
+    1013,
+    1014,
+    1015,
+    1016,
+    1017,
+    1018,
+    1019
+  ],
+  "heldOut": true,
+  "scenarios": [
+    {
+      "id": "s1000",
+      "kind": "surge",
+      "bottleneck": "surge: House Special Chai is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 332327,
+        "p90Ms": 888529,
+        "throughput": 40596
+      },
+      "baseline": {
+        "p50Ms": 294654,
+        "p90Ms": 761124,
+        "throughput": 40596,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 332327,
+        "p90Ms": 888529,
+        "throughput": 40596
+      }
+    },
+    {
+      "id": "s1001",
+      "kind": "surge",
+      "bottleneck": "surge: Plain Instant Noodles is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 321985,
+        "p90Ms": 1151037,
+        "throughput": 39589
+      },
+      "baseline": {
+        "p50Ms": 459003,
+        "p90Ms": 1937365,
+        "throughput": 39589,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 383554,
+        "p90Ms": 1077279,
+        "throughput": 39589,
+        "change": {
+          "lever": "routing",
+          "target": "pasta",
+          "to": "tea"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1412,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 335843,
+            "p90Ms": 1195737,
+            "throughput": 3936
+          },
+          "after": {
+            "p50Ms": 372425,
+            "p90Ms": 1037459,
+            "throughput": 3936
+          },
+          "p90RangeMs": [
+            979837,
+            1120974
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1002",
+      "kind": "short-staffed",
+      "bottleneck": "short-staffed: Kitchen has 2 of its usual 3 people, with 40% more orders at the peak",
+      "none": {
+        "p50Ms": 390432,
+        "p90Ms": 2275030,
+        "throughput": 41355
+      },
+      "baseline": {
+        "p50Ms": 886777,
+        "p90Ms": 4449555,
+        "throughput": 41355,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 504468,
+        "p90Ms": 2179672,
+        "throughput": 41355,
+        "change": {
+          "lever": "routing",
+          "target": "chinese",
+          "to": "tea"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1342,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 357702,
+            "p90Ms": 2278438,
+            "throughput": 4025
+          },
+          "after": {
+            "p50Ms": 544119,
+            "p90Ms": 1712459,
+            "throughput": 4025
+          },
+          "p90RangeMs": [
+            1609527,
+            1959657
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1003",
+      "kind": "short-staffed",
+      "bottleneck": "short-staffed: Kitchen has 2 of its usual 3 people, with 40% more orders at the peak",
+      "none": {
+        "p50Ms": 370152,
+        "p90Ms": 1919936,
+        "throughput": 40815
+      },
+      "baseline": {
+        "p50Ms": 812259,
+        "p90Ms": 3985861,
+        "throughput": 40815,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 500651,
+        "p90Ms": 1842322,
+        "throughput": 40815,
+        "change": {
+          "lever": "routing",
+          "target": "noodles",
+          "to": "tea"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1350,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 400417,
+            "p90Ms": 2014922,
+            "throughput": 4048
+          },
+          "after": {
+            "p50Ms": 471190,
+            "p90Ms": 1758778,
+            "throughput": 4048
+          },
+          "p90RangeMs": [
+            1738483,
+            1966003
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1004",
+      "kind": "short-staffed",
+      "bottleneck": "short-staffed: Kitchen has 2 of its usual 3 people, with 40% more orders at the peak",
+      "none": {
+        "p50Ms": 395780,
+        "p90Ms": 2145219,
+        "throughput": 43527
+      },
+      "baseline": {
+        "p50Ms": 874447,
+        "p90Ms": 4481135,
+        "throughput": 43527,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 395780,
+        "p90Ms": 2145219,
+        "throughput": 43527
+      }
+    },
+    {
+      "id": "s1005",
+      "kind": "misrouted",
+      "bottleneck": "misrouted: Momos is made at Tea / Coffee (1 at work), which it overloads at the peak, instead of Kitchen",
+      "none": {
+        "p50Ms": 510549,
+        "p90Ms": 2393765,
+        "throughput": 38221
+      },
+      "baseline": {
+        "p50Ms": 198388,
+        "p90Ms": 581662,
+        "throughput": 38221,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 198388,
+        "p90Ms": 581662,
+        "throughput": 38221,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1322,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 652396,
+            "p90Ms": 2603115,
+            "throughput": 3987
+          },
+          "after": {
+            "p50Ms": 199453,
+            "p90Ms": 604283,
+            "throughput": 3987
+          },
+          "p90RangeMs": [
+            578764,
+            616829
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1006",
+      "kind": "surge",
+      "bottleneck": "surge: Veg Ragda Momos is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 365399,
+        "p90Ms": 3325713,
+        "throughput": 37473
+      },
+      "baseline": {
+        "p50Ms": 847287,
+        "p90Ms": 4734997,
+        "throughput": 37473,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 450490,
+        "p90Ms": 2940743,
+        "throughput": 37473,
+        "change": {
+          "lever": "routing",
+          "target": "snacks",
+          "to": "tea"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1335,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "kitchen",
+          "before": {
+            "p50Ms": 420360,
+            "p90Ms": 3406844,
+            "throughput": 3714
+          },
+          "after": {
+            "p50Ms": 492631,
+            "p90Ms": 2786753,
+            "throughput": 3714
+          },
+          "p90RangeMs": [
+            2739319,
+            2827395
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1007",
+      "kind": "surge",
+      "bottleneck": "surge: Bun Maska is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 222623,
+        "p90Ms": 593993,
+        "throughput": 37750
+      },
+      "baseline": {
+        "p50Ms": 263585,
+        "p90Ms": 710646,
+        "throughput": 37750,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 222623,
+        "p90Ms": 593993,
+        "throughput": 37750
+      }
+    },
+    {
+      "id": "s1008",
+      "kind": "misrouted",
+      "bottleneck": "misrouted: Momos is made at Tea / Coffee (1 at work), which it overloads at the peak, instead of Kitchen",
+      "none": {
+        "p50Ms": 408113,
+        "p90Ms": 1589326,
+        "throughput": 32923
+      },
+      "baseline": {
+        "p50Ms": 175182,
+        "p90Ms": 566508,
+        "throughput": 32923,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 175182,
+        "p90Ms": 566508,
+        "throughput": 32923,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1077,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 346877,
+            "p90Ms": 1409145,
+            "throughput": 3268
+          },
+          "after": {
+            "p50Ms": 164636,
+            "p90Ms": 528825,
+            "throughput": 3268
+          },
+          "p90RangeMs": [
+            525001,
+            534416
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1009",
+      "kind": "surge",
+      "bottleneck": "surge: Cheese Corn Crunchy is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 381138,
+        "p90Ms": 3131402,
+        "throughput": 38774
+      },
+      "baseline": {
+        "p50Ms": 834236,
+        "p90Ms": 4555850,
+        "throughput": 38774,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 481234,
+        "p90Ms": 2674953,
+        "throughput": 38774,
+        "change": {
+          "lever": "routing",
+          "target": "snacks",
+          "to": "tea"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1389,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 367409,
+            "p90Ms": 3787388,
+            "throughput": 3977
+          },
+          "after": {
+            "p50Ms": 510100,
+            "p90Ms": 3308127,
+            "throughput": 3977
+          },
+          "p90RangeMs": [
+            3208454,
+            3433203
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1010",
+      "kind": "misrouted",
+      "bottleneck": "misrouted: Momos is made at Tea / Coffee (1 at work), which it overloads at the peak, instead of Kitchen",
+      "none": {
+        "p50Ms": 502027,
+        "p90Ms": 2367734,
+        "throughput": 35745
+      },
+      "baseline": {
+        "p50Ms": 195235,
+        "p90Ms": 590574,
+        "throughput": 35745,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 195235,
+        "p90Ms": 590574,
+        "throughput": 35745,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1155,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 411426,
+            "p90Ms": 1850550,
+            "throughput": 3634
+          },
+          "after": {
+            "p50Ms": 204293,
+            "p90Ms": 543226,
+            "throughput": 3634
+          },
+          "p90RangeMs": [
+            530126,
+            550330
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1011",
+      "kind": "misrouted",
+      "bottleneck": "misrouted: Momos is made at Tea / Coffee (1 at work), which it overloads at the peak, instead of Kitchen",
+      "none": {
+        "p50Ms": 444808,
+        "p90Ms": 1924918,
+        "throughput": 33590
+      },
+      "baseline": {
+        "p50Ms": 188164,
+        "p90Ms": 586036,
+        "throughput": 33590,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 188164,
+        "p90Ms": 586036,
+        "throughput": 33590,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 998,
+            "calibrated": false
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 442000,
+            "p90Ms": 1442819,
+            "throughput": 3092
+          },
+          "after": {
+            "p50Ms": 168000,
+            "p90Ms": 553000,
+            "throughput": 3092
+          },
+          "p90RangeMs": [
+            550000,
+            575000
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1012",
+      "kind": "surge",
+      "bottleneck": "surge: Paan Tea is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 322032,
+        "p90Ms": 863522,
+        "throughput": 36419
+      },
+      "baseline": {
+        "p50Ms": 243412,
+        "p90Ms": 656850,
+        "throughput": 36419,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 322032,
+        "p90Ms": 863522,
+        "throughput": 36419
+      }
+    },
+    {
+      "id": "s1013",
+      "kind": "misrouted",
+      "bottleneck": "misrouted: Momos is made at Tea / Coffee (1 at work), which it overloads at the peak, instead of Kitchen",
+      "none": {
+        "p50Ms": 529942,
+        "p90Ms": 2515692,
+        "throughput": 37989
+      },
+      "baseline": {
+        "p50Ms": 200597,
+        "p90Ms": 600505,
+        "throughput": 37989,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 245085,
+        "p90Ms": 606105,
+        "throughput": 37989,
+        "change": {
+          "lever": "routing",
+          "target": "momos",
+          "to": "kitchen"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1211,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 519320,
+            "p90Ms": 2803433,
+            "throughput": 3820
+          },
+          "after": {
+            "p50Ms": 254507,
+            "p90Ms": 575940,
+            "throughput": 3820
+          },
+          "p90RangeMs": [
+            567636,
+            594703
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1014",
+      "kind": "surge",
+      "bottleneck": "surge: Bun Maska is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 242615,
+        "p90Ms": 633768,
+        "throughput": 41599
+      },
+      "baseline": {
+        "p50Ms": 298567,
+        "p90Ms": 815997,
+        "throughput": 41599,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 242615,
+        "p90Ms": 633768,
+        "throughput": 41599
+      }
+    },
+    {
+      "id": "s1015",
+      "kind": "surge",
+      "bottleneck": "surge: Sweet Corn is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 275585,
+        "p90Ms": 745821,
+        "throughput": 40058
+      },
+      "baseline": {
+        "p50Ms": 361434,
+        "p90Ms": 1120191,
+        "throughput": 40058,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 275585,
+        "p90Ms": 745821,
+        "throughput": 40058
+      }
+    },
+    {
+      "id": "s1016",
+      "kind": "surge",
+      "bottleneck": "surge: Butter Toast is ordered in a rush at the peak, about half as many orders again",
+      "none": {
+        "p50Ms": 251543,
+        "p90Ms": 650977,
+        "throughput": 40160
+      },
+      "baseline": {
+        "p50Ms": 321689,
+        "p90Ms": 823427,
+        "throughput": 40160,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 251543,
+        "p90Ms": 650977,
+        "throughput": 40160
+      }
+    },
+    {
+      "id": "s1017",
+      "kind": "short-staffed",
+      "bottleneck": "short-staffed: Kitchen has 2 of its usual 3 people, with 40% more orders at the peak",
+      "none": {
+        "p50Ms": 350103,
+        "p90Ms": 1690101,
+        "throughput": 38817
+      },
+      "baseline": {
+        "p50Ms": 725703,
+        "p90Ms": 3505591,
+        "throughput": 38817,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 451275,
+        "p90Ms": 1631164,
+        "throughput": 38817,
+        "change": {
+          "lever": "routing",
+          "target": "pasta",
+          "to": "tea"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1292,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "kitchen",
+          "before": {
+            "p50Ms": 340382,
+            "p90Ms": 1565820,
+            "throughput": 3986
+          },
+          "after": {
+            "p50Ms": 418280,
+            "p90Ms": 1271200,
+            "throughput": 3986
+          },
+          "p90RangeMs": [
+            1156740,
+            1279558
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1018",
+      "kind": "short-staffed",
+      "bottleneck": "short-staffed: Kitchen has 2 of its usual 3 people, with 40% more orders at the peak",
+      "none": {
+        "p50Ms": 398954,
+        "p90Ms": 2244653,
+        "throughput": 41840
+      },
+      "baseline": {
+        "p50Ms": 861604,
+        "p90Ms": 4435194,
+        "throughput": 41840,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 393966,
+        "p90Ms": 2110597,
+        "throughput": 41840,
+        "change": {
+          "lever": "routing",
+          "target": "soda",
+          "to": "tea"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1377,
+            "calibrated": true
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "kitchen",
+          "before": {
+            "p50Ms": 382201,
+            "p90Ms": 1528185,
+            "throughput": 4058
+          },
+          "after": {
+            "p50Ms": 365798,
+            "p90Ms": 1329591,
+            "throughput": 4058
+          },
+          "p90RangeMs": [
+            1326775,
+            1497368
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1019",
+      "kind": "misrouted",
+      "bottleneck": "misrouted: Momos is made at Tea / Coffee (1 at work), which it overloads at the peak, instead of Kitchen",
+      "none": {
+        "p50Ms": 473750,
+        "p90Ms": 2041367,
+        "throughput": 36878
+      },
+      "baseline": {
+        "p50Ms": 195666,
+        "p90Ms": 581875,
+        "throughput": 36878,
+        "change": {
+          "lever": "routing",
+          "target": "tea-coffee",
+          "to": "kitchen"
+        }
+      },
+      "agent": {
+        "p50Ms": 241786,
+        "p90Ms": 589321,
+        "throughput": 36878,
+        "change": {
+          "lever": "routing",
+          "target": "momos",
+          "to": "kitchen"
+        },
+        "forecast": {
+          "basis": {
+            "days": [
+              "2026-11-02",
+              "2026-11-03",
+              "2026-11-04"
+            ],
+            "tickets": 1212,
+            "calibrated": false
+          },
+          "seeds": [
+            1,
+            2,
+            3
+          ],
+          "station": "tea",
+          "before": {
+            "p50Ms": 581000,
+            "p90Ms": 2061692,
+            "throughput": 3798
+          },
+          "after": {
+            "p50Ms": 225736,
+            "p90Ms": 560000,
+            "throughput": 3798
+          },
+          "p90RangeMs": [
+            555000,
+            572289
+          ]
+        }
+      }
+    }
+  ],
+  "pass": true,
+  "summary": {
+    "p90Change": -0.241,
+    "throughputChange": 0,
+    "agentBeatsBaseline": 12,
+    "of": 20,
+    "baselineP90Change": 0.1639,
+    "byKind": {
+      "misrouted": {
+        "of": 6,
+        "p90Change": -0.7195,
+        "baselineP90Change": -0.7205
+      },
+      "short-staffed": {
+        "of": 5,
+        "p90Change": -0.0354,
+        "baselineP90Change": 1.0342
+      },
+      "surge": {
+        "of": 9,
+        "p90Change": -0.0362,
+        "baselineP90Change": 0.27
+      }
+    }
+  }
+}

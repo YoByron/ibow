@@ -23,7 +23,8 @@
               "price": 4000
             }
           ],
-          "description": "Slow-brewed masala chai with fresh ginger and cardamom."
+          "description": "Slow-brewed masala chai with fresh ginger and cardamom.",
+          "prepSeconds": 75
         },
         {
           "id": "butter-scotch-tea",
@@ -43,7 +44,8 @@
               "price": 5000
             }
           ],
-          "description": "Silky tea finished with a caramel butterscotch swirl."
+          "description": "Silky tea finished with a caramel butterscotch swirl.",
+          "prepSeconds": 75
         },
         {
           "id": "rose-tea",
@@ -63,7 +65,8 @@
               "price": 5000
             }
           ],
-          "description": "Fragrant rose petals steeped into a light, floral cup."
+          "description": "Fragrant rose petals steeped into a light, floral cup.",
+          "prepSeconds": 75
         },
         {
           "id": "paan-tea",
@@ -83,7 +86,8 @@
               "price": 5000
             }
           ],
-          "description": "Betel leaf, gulkand and fennel in a cooling sweet cup."
+          "description": "Betel leaf, gulkand and fennel in a cooling sweet cup.",
+          "prepSeconds": 75
         },
         {
           "id": "chocolate-tea",
@@ -103,7 +107,8 @@
               "price": 5000
             }
           ],
-          "description": "Strong tea with melted dark chocolate."
+          "description": "Strong tea with melted dark chocolate.",
+          "prepSeconds": 75
         },
         {
           "id": "kesar-elaichi-tea",
@@ -123,7 +128,8 @@
               "price": 6000
             }
           ],
-          "description": "Saffron and green cardamom in a golden, aromatic cup."
+          "description": "Saffron and green cardamom in a golden, aromatic cup.",
+          "prepSeconds": 75
         },
         {
           "id": "hot-coffee",
@@ -143,49 +149,56 @@
               "price": 5000
             }
           ],
-          "description": "Fresh milk coffee, hot and frothy."
+          "description": "Fresh milk coffee, hot and frothy.",
+          "prepSeconds": 60
         },
         {
           "id": "cold-coffee",
           "name": "Cold Coffee",
           "icon": "ice",
           "price": 6000,
-          "description": "Chilled milk coffee blended thick over ice."
+          "description": "Chilled milk coffee blended thick over ice.",
+          "prepSeconds": 90
         },
         {
           "id": "cold-butter-scotch-tea",
           "name": "Cold Butter Scotch Tea",
           "icon": "ice",
           "price": 6000,
-          "description": "Iced butter scotch tea, poured over crushed ice."
+          "description": "Iced butter scotch tea, poured over crushed ice.",
+          "prepSeconds": 90
         },
         {
           "id": "cold-rose-tea",
           "name": "Cold Rose Tea",
           "icon": "ice",
           "price": 6000,
-          "description": "Iced rose tea, poured over crushed ice."
+          "description": "Iced rose tea, poured over crushed ice.",
+          "prepSeconds": 90
         },
         {
           "id": "cold-paan-tea",
           "name": "Cold Paan Tea",
           "icon": "ice",
           "price": 6000,
-          "description": "Iced paan tea, poured over crushed ice."
+          "description": "Iced paan tea, poured over crushed ice.",
+          "prepSeconds": 90
         },
         {
           "id": "cold-chocolate-tea",
           "name": "Cold Chocolate Tea",
           "icon": "ice",
           "price": 6000,
-          "description": "Iced chocolate tea, poured over crushed ice."
+          "description": "Iced chocolate tea, poured over crushed ice.",
+          "prepSeconds": 90
         },
         {
           "id": "cold-kesar-elaichi-tea",
           "name": "Cold Kesar Elaichi Tea",
           "icon": "ice",
           "price": 7000,
-          "description": "Iced kesar elaichi tea, poured over crushed ice."
+          "description": "Iced kesar elaichi tea, poured over crushed ice.",
+          "prepSeconds": 90
         }
       ]
     },
@@ -199,21 +212,24 @@
           "name": "Lemon Ice Tea",
           "icon": "ice",
           "price": 4000,
-          "description": "Black tea, lemon and ice, crisp and tart."
+          "description": "Black tea, lemon and ice, crisp and tart.",
+          "prepSeconds": 90
         },
         {
           "id": "peach-ice-tea",
           "name": "Peach Ice Tea",
           "icon": "ice",
           "price": 4000,
-          "description": "Cold tea with ripe peach and a hint of honey."
+          "description": "Cold tea with ripe peach and a hint of honey.",
+          "prepSeconds": 90
         },
         {
           "id": "red-wine-ice-tea",
           "name": "Red Wine Ice Tea",
           "icon": "cocktail_glass",
           "price": 5000,
-          "description": "Berry-red iced tea with a tangy grape finish, no alcohol."
+          "description": "Berry-red iced tea with a tangy grape finish, no alcohol.",
+          "prepSeconds": 90
         }
       ]
     },
@@ -227,21 +243,24 @@
           "name": "Fresh Lemon Soda",
           "icon": "lemon",
           "price": 3000,
-          "description": "Fresh lemon, sugar and salt topped with soda."
+          "description": "Fresh lemon, sugar and salt topped with soda.",
+          "prepSeconds": 60
         },
         {
           "id": "masala-soda",
           "name": "Masala Soda",
           "icon": "cup_with_straw",
           "price": 3000,
-          "description": "Soda with roasted cumin, black salt and spice."
+          "description": "Soda with roasted cumin, black salt and spice.",
+          "prepSeconds": 60
         },
         {
           "id": "amla-panna",
           "name": "Amla Panna",
           "icon": "leaf_fluttering_in_wind",
           "price": 4000,
-          "description": "Tangy gooseberry cooler with a pinch of spice."
+          "description": "Tangy gooseberry cooler with a pinch of spice.",
+          "prepSeconds": 60
         }
       ]
     },
@@ -255,42 +274,48 @@
           "name": "Classic Mint Mojito",
           "icon": "leaf_fluttering_in_wind",
           "price": 6000,
-          "description": "Classic Mint Mojito: a fresh, fizzy cooler with muddled fruit and ice."
+          "description": "Classic Mint Mojito: a fresh, fizzy cooler with muddled fruit and ice.",
+          "prepSeconds": 120
         },
         {
           "id": "green-apple-mojito",
           "name": "Green Apple Mojito",
           "icon": "lemon",
           "price": 8000,
-          "description": "Green Apple Mojito: a fresh, fizzy cooler with muddled fruit and ice."
+          "description": "Green Apple Mojito: a fresh, fizzy cooler with muddled fruit and ice.",
+          "prepSeconds": 120
         },
         {
           "id": "water-melon-mojito",
           "name": "Water Melon Mojito",
           "icon": "watermelon",
           "price": 8000,
-          "description": "Water Melon Mojito: a fresh, fizzy cooler with muddled fruit and ice."
+          "description": "Water Melon Mojito: a fresh, fizzy cooler with muddled fruit and ice.",
+          "prepSeconds": 120
         },
         {
           "id": "blue-lagoon-mojito",
           "name": "Blue Lagoon Mojito",
           "icon": "tropical_drink",
           "price": 8000,
-          "description": "Blue Lagoon Mojito: a fresh, fizzy cooler with muddled fruit and ice."
+          "description": "Blue Lagoon Mojito: a fresh, fizzy cooler with muddled fruit and ice.",
+          "prepSeconds": 120
         },
         {
           "id": "chilli-guava-mojito",
           "name": "Chilli Guava Mojito",
           "icon": "peach",
           "price": 8000,
-          "description": "Chilli Guava Mojito: a fresh, fizzy cooler with muddled fruit and ice."
+          "description": "Chilli Guava Mojito: a fresh, fizzy cooler with muddled fruit and ice.",
+          "prepSeconds": 120
         },
         {
           "id": "fruit-beer",
           "name": "Fruit Beer",
           "icon": "beverage_box",
           "price": 5000,
-          "description": "Sparkling fruit drink served ice cold, no alcohol."
+          "description": "Sparkling fruit drink served ice cold, no alcohol.",
+          "prepSeconds": 120
         }
       ]
     },
@@ -304,28 +329,32 @@
           "name": "Plain Instant Noodles",
           "icon": "pot_of_food",
           "price": 5000,
-          "description": "Instant noodles cooked in a spiced broth, plain style."
+          "description": "Instant noodles cooked in a spiced broth, plain style.",
+          "prepSeconds": 240
         },
         {
           "id": "veg-instant-noodles",
           "name": "Veg Instant Noodles",
           "icon": "pot_of_food",
           "price": 7000,
-          "description": "Instant noodles cooked in a spiced broth, veg style."
+          "description": "Instant noodles cooked in a spiced broth, veg style.",
+          "prepSeconds": 240
         },
         {
           "id": "cheese-instant-noodles",
           "name": "Cheese Instant Noodles",
           "icon": "pot_of_food",
           "price": 8000,
-          "description": "Instant noodles cooked in a spiced broth, cheese style."
+          "description": "Instant noodles cooked in a spiced broth, cheese style.",
+          "prepSeconds": 240
         },
         {
           "id": "tandoori-instant-noodles",
           "name": "Tandoori Instant Noodles",
           "icon": "pot_of_food",
           "price": 9000,
-          "description": "Instant noodles cooked in a spiced broth, tandoori style."
+          "description": "Instant noodles cooked in a spiced broth, tandoori style.",
+          "prepSeconds": 240
         }
       ]
     },
@@ -339,28 +368,32 @@
           "name": "Sweet Corn",
           "icon": "ear_of_corn",
           "price": 4000,
-          "description": "Hot sweet corn tossed with butter and salt."
+          "description": "Hot sweet corn tossed with butter and salt.",
+          "prepSeconds": 150
         },
         {
           "id": "masala-sweet-corn",
           "name": "Masala Sweet Corn",
           "icon": "ear_of_corn",
           "price": 5000,
-          "description": "Hot sweet corn tossed with butter and masala."
+          "description": "Hot sweet corn tossed with butter and masala.",
+          "prepSeconds": 150
         },
         {
           "id": "peri-peri-sweet-corn",
           "name": "Peri Peri Sweet Corn",
           "icon": "ear_of_corn",
           "price": 6000,
-          "description": "Hot sweet corn tossed with butter and peri."
+          "description": "Hot sweet corn tossed with butter and peri.",
+          "prepSeconds": 150
         },
         {
           "id": "cheese-sweet-corn",
           "name": "Cheese Sweet Corn",
           "icon": "ear_of_corn",
           "price": 7000,
-          "description": "Hot sweet corn tossed with butter and cheese."
+          "description": "Hot sweet corn tossed with butter and cheese.",
+          "prepSeconds": 150
         }
       ]
     },
@@ -374,77 +407,88 @@
           "name": "Bun Maska",
           "icon": "croissant",
           "price": 2500,
-          "description": "Bun Maska: hot, crisp and served with a tangy dip."
+          "description": "Bun Maska: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 90
         },
         {
           "id": "butter-toast",
           "name": "Butter Toast",
           "icon": "sandwich",
           "price": 2500,
-          "description": "Butter Toast: hot, crisp and served with a tangy dip."
+          "description": "Butter Toast: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 120
         },
         {
           "id": "cheese-toast",
           "name": "Cheese Toast",
           "icon": "sandwich",
           "price": 3500,
-          "description": "Cheese Toast: hot, crisp and served with a tangy dip."
+          "description": "Cheese Toast: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 150
         },
         {
           "id": "potato-balls",
           "name": "Potato Balls",
           "icon": "fire",
           "price": 6000,
-          "description": "Potato Balls: hot, crisp and served with a tangy dip."
+          "description": "Potato Balls: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 300
         },
         {
           "id": "spring-roll",
           "name": "Spring Roll",
           "icon": "bento_box",
           "price": 7000,
-          "description": "Spring Roll: hot, crisp and served with a tangy dip."
+          "description": "Spring Roll: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 300
         },
         {
           "id": "crispy-spring-roll",
           "name": "Crispy Spring Roll",
           "icon": "bento_box",
           "price": 8000,
-          "description": "Crispy Spring Roll: hot, crisp and served with a tangy dip."
+          "description": "Crispy Spring Roll: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 300
         },
         {
           "id": "garlic-bread",
           "name": "Garlic Bread",
           "icon": "croissant",
           "price": 8000,
-          "description": "Garlic Bread: hot, crisp and served with a tangy dip."
+          "description": "Garlic Bread: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 240
         },
         {
           "id": "veg-nuggets",
           "name": "Veg Nuggets",
           "icon": "takeout_box",
           "price": 8000,
-          "description": "Veg Nuggets: hot, crisp and served with a tangy dip."
+          "description": "Veg Nuggets: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 240
         },
         {
           "id": "veg-finger",
           "name": "Veg Finger",
           "icon": "takeout_box",
           "price": 8000,
-          "description": "Veg Finger: hot, crisp and served with a tangy dip."
+          "description": "Veg Finger: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 240
         },
         {
           "id": "paneer-finger",
           "name": "Paneer Finger",
           "icon": "takeout_box",
           "price": 10000,
-          "description": "Paneer Finger: hot, crisp and served with a tangy dip."
+          "description": "Paneer Finger: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 270
         },
         {
           "id": "cheese-balls",
           "name": "Cheese Balls",
           "icon": "cheese_wedge",
           "price": 10000,
-          "description": "Cheese Balls: hot, crisp and served with a tangy dip."
+          "description": "Cheese Balls: hot, crisp and served with a tangy dip.",
+          "prepSeconds": 270
         }
       ]
     },
@@ -458,35 +502,40 @@
           "name": "Salted Fries",
           "icon": "french_fries",
           "price": 6000,
-          "description": "Golden fries with sea salt."
+          "description": "Golden fries with sea salt.",
+          "prepSeconds": 300
         },
         {
           "id": "masala-fries",
           "name": "Masala Fries",
           "icon": "french_fries",
           "price": 6000,
-          "description": "Golden fries with masala seasoning."
+          "description": "Golden fries with masala seasoning.",
+          "prepSeconds": 300
         },
         {
           "id": "peri-peri-fries",
           "name": "Peri Peri Fries",
           "icon": "french_fries",
           "price": 8000,
-          "description": "Golden fries with peri seasoning."
+          "description": "Golden fries with peri seasoning.",
+          "prepSeconds": 300
         },
         {
           "id": "cheese-fries",
           "name": "Cheese Fries",
           "icon": "cheese_wedge",
           "price": 8000,
-          "description": "Golden fries with cheese seasoning."
+          "description": "Golden fries with cheese seasoning.",
+          "prepSeconds": 300
         },
         {
           "id": "loaded-fries",
           "name": "Loaded Fries",
           "icon": "french_fries",
           "price": 10000,
-          "description": "Golden fries with loaded seasoning."
+          "description": "Golden fries with loaded seasoning.",
+          "prepSeconds": 360
         }
       ]
     },
@@ -500,28 +549,32 @@
           "name": "Veg Noodles",
           "icon": "steaming_bowl",
           "price": 8000,
-          "description": "Wok-tossed noodles with crunchy vegetables, veg style."
+          "description": "Wok-tossed noodles with crunchy vegetables, veg style.",
+          "prepSeconds": 420
         },
         {
           "id": "chilly-garlic-noodles",
           "name": "Chilly Garlic Noodles",
           "icon": "steaming_bowl",
           "price": 9000,
-          "description": "Wok-tossed noodles with crunchy vegetables, chilly style."
+          "description": "Wok-tossed noodles with crunchy vegetables, chilly style.",
+          "prepSeconds": 420
         },
         {
           "id": "singapori-noodles",
           "name": "Singapori Noodles",
           "icon": "steaming_bowl",
           "price": 12000,
-          "description": "Wok-tossed noodles with crunchy vegetables, singapori style."
+          "description": "Wok-tossed noodles with crunchy vegetables, singapori style.",
+          "prepSeconds": 420
         },
         {
           "id": "cheese-noodles",
           "name": "Cheese Noodles",
           "icon": "steaming_bowl",
           "price": 12000,
-          "description": "Wok-tossed noodles with crunchy vegetables, cheese style."
+          "description": "Wok-tossed noodles with crunchy vegetables, cheese style.",
+          "prepSeconds": 420
         }
       ]
     },
@@ -535,21 +588,24 @@
           "name": "Manchurian Dry",
           "icon": "hot_pepper",
           "price": 10000,
-          "description": "Manchurian Dry: crisp, glazed and tossed with peppers."
+          "description": "Manchurian Dry: crisp, glazed and tossed with peppers.",
+          "prepSeconds": 420
         },
         {
           "id": "chilly-potato",
           "name": "Chilly Potato",
           "icon": "hot_pepper",
           "price": 10000,
-          "description": "Chilly Potato: crisp, glazed and tossed with peppers."
+          "description": "Chilly Potato: crisp, glazed and tossed with peppers.",
+          "prepSeconds": 420
         },
         {
           "id": "honey-chilly-potato",
           "name": "Honey Chilly Potato",
           "icon": "hot_pepper",
           "price": 12000,
-          "description": "Honey Chilly Potato: crisp, glazed and tossed with peppers."
+          "description": "Honey Chilly Potato: crisp, glazed and tossed with peppers.",
+          "prepSeconds": 420
         }
       ]
     },
@@ -563,70 +619,80 @@
           "name": "Veg Momos S/F",
           "icon": "dumpling",
           "price": 6000,
-          "description": "Steamed dumplings with mixed vegetable filling, and a spicy dip."
+          "description": "Steamed dumplings with mixed vegetable filling, and a spicy dip.",
+          "prepSeconds": 480
         },
         {
           "id": "veg-crunchy-momos",
           "name": "Veg Crunchy Momos",
           "icon": "dumpling",
           "price": 7000,
-          "description": "Crisp-fried dumplings with mixed vegetable filling, and a spicy dip."
+          "description": "Crisp-fried dumplings with mixed vegetable filling, and a spicy dip.",
+          "prepSeconds": 540
         },
         {
           "id": "paneer-momos-sf",
           "name": "Paneer Momos S/F",
           "icon": "dumpling",
           "price": 8000,
-          "description": "Steamed dumplings with soft paneer filling, and a spicy dip."
+          "description": "Steamed dumplings with soft paneer filling, and a spicy dip.",
+          "prepSeconds": 480
         },
         {
           "id": "paneer-crunchy-momos",
           "name": "Paneer Crunchy Momos",
           "icon": "dumpling",
           "price": 10000,
-          "description": "Crisp-fried dumplings with soft paneer filling, and a spicy dip."
+          "description": "Crisp-fried dumplings with soft paneer filling, and a spicy dip.",
+          "prepSeconds": 540
         },
         {
           "id": "cheese-corn-sf",
           "name": "Cheese Corn S/F",
           "icon": "dumpling",
           "price": 8000,
-          "description": "Steamed dumplings with cheese and sweet corn filling, and a spicy dip."
+          "description": "Steamed dumplings with cheese and sweet corn filling, and a spicy dip.",
+          "prepSeconds": 480
         },
         {
           "id": "cheese-corn-crunchy",
           "name": "Cheese Corn Crunchy",
           "icon": "dumpling",
           "price": 10000,
-          "description": "Crisp-fried dumplings with cheese and sweet corn filling, and a spicy dip."
+          "description": "Crisp-fried dumplings with cheese and sweet corn filling, and a spicy dip.",
+          "prepSeconds": 540
         },
         {
           "id": "veg-tandoori-momos",
           "name": "Veg Tandoori Momos",
           "icon": "dumpling",
           "price": 10000,
-          "description": "Steamed dumplings with mixed vegetable filling, tossed in tandoori masala, and a spicy dip."
+          "description": "Steamed dumplings with mixed vegetable filling, tossed in tandoori masala, and a spicy dip.",
+          "prepSeconds": 600
         },
         {
           "id": "veg-ragda-momos",
           "name": "Veg Ragda Momos",
           "icon": "dumpling",
           "price": 12000,
-          "description": "Steamed dumplings with mixed vegetable filling, served over ragda, and a spicy dip."
+          "description": "Steamed dumplings with mixed vegetable filling, served over ragda, and a spicy dip.",
+          "prepSeconds": 540
         },
         {
           "id": "paneer-tandoori-momos",
           "name": "Paneer Tandoori Momos",
           "icon": "dumpling",
           "price": 12000,
-          "description": "Steamed dumplings with soft paneer filling, tossed in tandoori masala, and a spicy dip."
+          "description": "Steamed dumplings with soft paneer filling, tossed in tandoori masala, and a spicy dip.",
+          "prepSeconds": 600
         },
         {
           "id": "paneer-ragda-momos",
           "name": "Paneer Ragda Momos",
           "icon": "dumpling",
           "price": 15000,
-          "description": "Steamed dumplings with soft paneer filling, served over ragda, and a spicy dip."
+          "description": "Steamed dumplings with soft paneer filling, served over ragda, and a spicy dip.",
+          "prepSeconds": 540
         }
       ]
     },
@@ -640,28 +706,32 @@
           "name": "Red Sauce Pasta",
           "icon": "spaghetti",
           "price": 10000,
-          "description": "Penne in a red sauce sauce with herbs."
+          "description": "Penne in a red sauce sauce with herbs.",
+          "prepSeconds": 480
         },
         {
           "id": "white-sauce-pasta",
           "name": "White Sauce Pasta",
           "icon": "spaghetti",
           "price": 10000,
-          "description": "Penne in a white sauce sauce with herbs."
+          "description": "Penne in a white sauce sauce with herbs.",
+          "prepSeconds": 480
         },
         {
           "id": "tandoori-pasta",
           "name": "Tandoori Pasta",
           "icon": "spaghetti",
           "price": 10000,
-          "description": "Penne in a tandoori sauce with herbs."
+          "description": "Penne in a tandoori sauce with herbs.",
+          "prepSeconds": 480
         },
         {
           "id": "mix-sauce-pasta",
           "name": "Mix Sauce Pasta",
           "icon": "spaghetti",
           "price": 12000,
-          "description": "Penne in a mix sauce sauce with herbs."
+          "description": "Penne in a mix sauce sauce with herbs.",
+          "prepSeconds": 480
         }
       ]
     },
@@ -675,21 +745,24 @@
           "name": "Aloo Tikki Burger",
           "icon": "hamburger",
           "price": 4000,
-          "description": "Toasted bun, crisp patty, fresh salad and house sauce."
+          "description": "Toasted bun, crisp patty, fresh salad and house sauce.",
+          "prepSeconds": 300
         },
         {
           "id": "veg-burger",
           "name": "Veg Burger",
           "icon": "hamburger",
           "price": 5000,
-          "description": "Toasted bun, crisp patty, fresh salad and house sauce."
+          "description": "Toasted bun, crisp patty, fresh salad and house sauce.",
+          "prepSeconds": 300
         },
         {
           "id": "paneer-burger",
           "name": "Paneer Burger",
           "icon": "hamburger",
           "price": 8000,
-          "description": "Toasted bun, crisp patty, fresh salad and house sauce."
+          "description": "Toasted bun, crisp patty, fresh salad and house sauce.",
+          "prepSeconds": 300
         }
       ]
     },
@@ -703,35 +776,40 @@
           "name": "Veg Sandwich",
           "icon": "sandwich",
           "price": 4000,
-          "description": "Grilled sandwich with veg filling."
+          "description": "Grilled sandwich with veg filling.",
+          "prepSeconds": 240
         },
         {
           "id": "tandoori-sandwich",
           "name": "Tandoori Sandwich",
           "icon": "sandwich",
           "price": 5000,
-          "description": "Grilled sandwich with tandoori filling."
+          "description": "Grilled sandwich with tandoori filling.",
+          "prepSeconds": 240
         },
         {
           "id": "cheese-onion-sandwich",
           "name": "Cheese Onion Sandwich",
           "icon": "sandwich",
           "price": 5000,
-          "description": "Grilled sandwich with cheese onion filling."
+          "description": "Grilled sandwich with cheese onion filling.",
+          "prepSeconds": 240
         },
         {
           "id": "cheese-corn-sandwich",
           "name": "Cheese Corn Sandwich",
           "icon": "sandwich",
           "price": 6000,
-          "description": "Grilled sandwich with cheese corn filling."
+          "description": "Grilled sandwich with cheese corn filling.",
+          "prepSeconds": 240
         },
         {
           "id": "veg-cheese-sandwich",
           "name": "Veg Cheese Sandwich",
           "icon": "sandwich",
           "price": 7000,
-          "description": "Grilled sandwich with veg cheese filling."
+          "description": "Grilled sandwich with veg cheese filling.",
+          "prepSeconds": 240
         }
       ]
     }

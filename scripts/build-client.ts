@@ -2,7 +2,17 @@
 // two icons and the service worker, whose cache name is a hash of everything else so a new build replaces the old cache.
 //   npm run build
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync, gzipSync } from "node:zlib";
@@ -121,7 +131,12 @@ export function stampAssets(html: string, build: string): string {
 export interface BuildOptions {
   /** The https image hosts the config names; they join the content security policy of the pages' `_headers` (Workers). */
   imageOrigins?: readonly string[];
+  /** The latest season report (`npm run twin -- season`), served at `/twin/season.json` when the file exists (D-127). */
+  season?: string;
 }
+
+/** Where `npm run twin -- season` writes the latest season report. */
+export const SEASON_FILE = join(root, "docs/twin/season.json");
 
 export async function buildClient(target = CLIENT_DIR, opts: BuildOptions = {}): Promise<BuiltFile[]> {
   // Built beside the target and swapped in at the end, so a server booting meanwhile never finds a half-built folder.
@@ -154,6 +169,15 @@ export async function buildClient(target = CLIENT_DIR, opts: BuildOptions = {}):
   mkdirSync(join(outDir, "showcase"));
   for (const name of SHOWCASE_MEDIA) copyFileSync(join(root, "docs/media", name), join(outDir, "showcase", name));
   copyFileSync(join(src, "showcase.html"), join(outDir, "showcase.html"));
+  // The twin's public page (D-125): its own script and sheet, and the latest season report when one has been published.
+  await build({ ...common, entryPoints: [join(src, "twin.ts")], outfile: join(outDir, "twin.js"), format: "iife" });
+  await build({ ...common, entryPoints: [join(src, "twin.css")], outfile: join(outDir, "twin.css") });
+  copyFileSync(join(src, "twin.html"), join(outDir, "twin.html"));
+  const season = opts.season ?? SEASON_FILE;
+  if (existsSync(season)) {
+    mkdirSync(join(outDir, "twin"));
+    copyFileSync(season, join(outDir, "twin", "season.json"));
+  }
   // The AI analyst's panel (M7): its own script, which the server links and serves only when AI is on (D-028).
   await build({
     ...common,

@@ -9,25 +9,29 @@
           "id": "sourdough-loaf",
           "name": "Sourdough Loaf",
           "price": 22000,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 30
         },
         {
           "id": "multigrain-loaf",
           "name": "Multigrain Loaf",
           "price": 16000,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 30
         },
         {
           "id": "milk-bread",
           "name": "Milk Bread",
           "price": 6000,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 30
         },
         {
           "id": "garlic-baguette",
           "name": "Garlic Baguette",
           "price": 12000,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 30
         }
       ]
     },
@@ -41,19 +45,22 @@
           "name": "Chocolate Slice",
           "icon": "hot_beverage",
           "price": 11000,
-          "diet": "egg"
+          "diet": "egg",
+          "prepSeconds": 60
         },
         {
           "id": "carrot-cake-slice",
           "name": "Carrot Cake Slice",
           "price": 10000,
-          "diet": "egg"
+          "diet": "egg",
+          "prepSeconds": 60
         },
         {
           "id": "plum-cake",
           "name": "Plum Cake",
           "price": 35000,
-          "diet": "egg"
+          "diet": "egg",
+          "prepSeconds": 60
         }
       ]
     },
@@ -66,19 +73,22 @@
           "id": "oat-cookies-box",
           "name": "Oat Cookies Box",
           "price": 18000,
-          "diet": "egg"
+          "diet": "egg",
+          "prepSeconds": 20
         },
         {
           "id": "butter-cookies-box",
           "name": "Butter Cookies Box",
           "price": 20000,
-          "diet": "egg"
+          "diet": "egg",
+          "prepSeconds": 20
         },
         {
           "id": "nankhatai-box",
           "name": "Nankhatai Box",
           "price": 15000,
-          "diet": "egg"
+          "diet": "egg",
+          "prepSeconds": 20
         }
       ]
     },
@@ -91,19 +101,22 @@
           "id": "veg-puff",
           "name": "Veg Puff",
           "price": 3000,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 90
         },
         {
           "id": "paneer-puff",
           "name": "Paneer Puff",
           "price": 4000,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 90
         },
         {
           "id": "cheese-straws",
           "name": "Cheese Straws",
           "price": 9000,
-          "diet": "veg"
+          "diet": "veg",
+          "prepSeconds": 30
         }
       ]
     }

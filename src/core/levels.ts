@@ -23,6 +23,9 @@ export const POWERS = [
   "flags.look",
   "flags.ops",
   "ai.ask",
+  "config.edit",
+  "proposals.make",
+  "proposals.decide",
   "flags.system",
   "telemetry",
   "hub",
@@ -65,6 +68,18 @@ export const TABLE: Readonly<Record<Power, PowerRow>> = {
     what: "Flip the operations switches: UPI, counter first, guest messages, sections",
   },
   "ai.ask": { levels: ["owner"], what: "Ask the AI analyst (when it is on)" },
+  "config.edit": {
+    levels: ["owner"],
+    what: "Change the catalog and stations at run time, see their versions and restore one",
+  },
+  "proposals.make": {
+    levels: ["manager", "owner"],
+    what: "Propose a change to an allowed lever, and read the proposals",
+  },
+  "proposals.decide": {
+    levels: ["owner"],
+    what: "Approve, reject or revert a proposal, and read the audit trail",
+  },
   "flags.system": {
     levels: ["admin"],
     what: "Flip the system switches: AI analyst on or off, retention days, showcase",

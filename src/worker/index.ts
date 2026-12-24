@@ -10,6 +10,7 @@ import {
   ANALYST_SCRIPT,
   contentSecurityPolicy,
   fileHeaders,
+  isTwinPath,
   manifest,
   withAnalystScript,
   withDemoLabel,
@@ -34,6 +35,8 @@ let showcaseOn = false;
 let showcaseAt = 0;
 /** The showcase page and everything it loads; the Worker runs first for these (`/showcase*` in wrangler.toml). */
 const isShowcasePath = (p: string) => p === "/showcase" || p.startsWith("/showcase.") || p.startsWith("/showcase/");
+let twinOn = false;
+let twinAt = 0;
 /** The policy of every page, with the https image hosts the config names (the static pages get it from `_headers`). */
 const CSP = contentSecurityPolicy(looks.imageOrigins);
 
@@ -92,6 +95,21 @@ export default {
         showcaseAt = Date.now();
       }
       return showcaseOn ? env.ASSETS.fetch(request) : new Response("not found", { status: 404 });
+    }
+    if (isTwinPath(url.pathname)) {
+      // The twin's page and its season report (D-125): `features.twinPage`, held by the install object, asked at most
+      // every half minute, like the showcase. Its timeline is under /api and answers for itself.
+      if (Date.now() - twinAt > 30_000) {
+        const answer = await install().fetch(new Request(new URL("/__twin", url)));
+        twinOn = answer.ok && (await answer.text()) === "1";
+        twinAt = Date.now();
+      }
+      if (!twinOn) return new Response("not found", { status: 404 });
+      if (url.pathname !== "/twin" && url.pathname !== "/twin.html") return env.ASSETS.fetch(request);
+      // The page is made by the Worker here, so it carries the policy itself (`_headers` doesn't apply to it).
+      const page = await env.ASSETS.fetch(new Request(new URL("/twin", url)));
+      if (!page.ok) return page;
+      return fileFor("text/html; charset=utf-8", await page.text(), { "content-security-policy": CSP, ...robots });
     }
     if (url.pathname === "/owner") {
       const page = await env.ASSETS.fetch(new Request(new URL("/owner", url)));

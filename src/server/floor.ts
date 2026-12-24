@@ -7,7 +7,7 @@
 import type { Context, Hono } from "hono";
 import type { Config, Zone } from "../core/config.ts";
 import type { Power } from "../core/levels.ts";
-import { editableSections, parseSections, SectionError, withLayout } from "../core/sections.ts";
+import { type EditableSection, editableSections, parseSections, SectionError, withLayout } from "../core/sections.ts";
 import { dayKey } from "../core/tokens.ts";
 import type { Session, Store } from "../store/store.ts";
 import { ApiError, type Env } from "./errors.ts";
@@ -43,7 +43,18 @@ export function loadTables(config: Config, store: Store): Zone[] | undefined {
   }
 }
 
-export function registerFloor(http: Hono<Env>, deps: FloorDeps): void {
+/** The sections as the proposals see them: the layout in force and the one way to save one (D-102, D-115). */
+export interface FloorHandle {
+  layout(): EditableSection[];
+  /** Checks and saves a layout as the editor does, audited; throws `ApiError` 400 with the parser's reason. */
+  save(raw: unknown, by: Pick<Session, "user" | "role">, note?: { why?: string; proposal?: number }): Zone[];
+  /** Checks a layout without saving it. */
+  check(raw: unknown): Zone[];
+  /** Checks a layout and gives it back in the editor's form, as `layout()` would read it once saved. */
+  normalise(raw: unknown): EditableSection[];
+}
+
+export function registerFloor(http: Hono<Env>, deps: FloorDeps): FloorHandle {
   const { config, store, now, requirePower } = deps;
   const today = () => dayKey(now(), config.business.timeZone);
   const current = () => withLayout(config, deps.tables());
@@ -74,21 +85,34 @@ export function registerFloor(http: Hono<Env>, deps: FloorDeps): void {
     });
   });
 
-  http.put("/api/sections", async (c) => {
-    requirePower(c, "sections.edit");
-    const b = await body(c);
-    let tables: Zone[];
+  function check(raw: unknown): Zone[] {
     try {
-      tables = parseSections(b.sections, rooms(config));
+      return parseSections(raw, rooms(config));
     } catch (e) {
       if (e instanceof SectionError) throw new ApiError(400, e.code, e.message.replace(/^\w+: /, ""));
       throw e;
     }
+  }
+
+  function save(raw: unknown, by: Pick<Session, "user" | "role">, note: { why?: string; proposal?: number } = {}) {
+    const tables = check(raw);
+    const from = editableSections(current());
     const live = withLayout(config, tables);
+    const to = editableSections(live);
     // Stored in the editor's form, so the next boot parses it with the same rules.
-    store.setSectionsLayout(JSON.stringify(editableSections(live)));
+    store.setSectionsLayout(JSON.stringify(to));
     deps.setTables(tables);
-    return c.json({ sections: editableSections(live), zones: live.zones });
+    if (JSON.stringify(from) !== JSON.stringify(to)) {
+      store.addAudit({ at: now(), by: by.user, level: by.role, kind: "sections", key: "layout", from, to, ...note });
+    }
+    return live.zones;
+  }
+
+  http.put("/api/sections", async (c) => {
+    const s = requirePower(c, "sections.edit");
+    const b = await body(c);
+    const zones = save(b.sections, s);
+    return c.json({ sections: editableSections(current()), zones });
   });
 
   http.put("/api/sections/:id/runner", async (c) => {
@@ -104,4 +128,11 @@ export function registerFloor(http: Hono<Env>, deps: FloorDeps): void {
     store.setSectionRunner(section, today(), b.user === null ? undefined : (b.user as string));
     return c.json({ section, user: b.user });
   });
+
+  return {
+    layout: () => editableSections(current()),
+    save,
+    check,
+    normalise: (raw) => editableSections(withLayout(config, check(raw))),
+  };
 }

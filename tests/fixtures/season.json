@@ -1,0 +1,38 @@
+{
+  "sample": "tea-house",
+  "days": 7,
+  "seeds": [11, 12, 13],
+  "scenarios": [
+    {
+      "id": "slow-kitchen",
+      "bottleneck": "kitchen",
+      "none": { "p50Ms": 420000, "p90Ms": 1080000, "throughput": 2100 },
+      "baseline": {
+        "p50Ms": 400000,
+        "p90Ms": 990000,
+        "throughput": 2100,
+        "change": { "lever": "availability", "target": "samosa", "to": false }
+      },
+      "agent": {
+        "p50Ms": 360000,
+        "p90Ms": 840000,
+        "throughput": 2110,
+        "change": { "lever": "routing", "target": "snacks", "to": "tea" }
+      }
+    },
+    {
+      "id": "short-tea-bar",
+      "bottleneck": "tea",
+      "none": { "p50Ms": 300000, "p90Ms": 720000, "throughput": 2400 },
+      "baseline": { "p50Ms": 300000, "p90Ms": 720000, "throughput": 2400 },
+      "agent": {
+        "p50Ms": 290000,
+        "p90Ms": 660000,
+        "throughput": 2400,
+        "change": { "lever": "count", "target": "masala-soda", "to": 40 }
+      }
+    }
+  ],
+  "pass": false,
+  "summary": { "p90Change": -0.14, "throughputChange": 0.002, "agentBeatsBaseline": 2, "of": 2 }
+}

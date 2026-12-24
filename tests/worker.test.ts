@@ -86,6 +86,22 @@ describe("the showcase page", () => {
   });
 });
 
+describe("the twin's page (D-125)", () => {
+  const paths = ["/twin", "/twin.html", "/twin.js", "/twin.css", "/api/twin/timeline"];
+
+  test("a demo serves the page with the strict policy and its timeline; a real install answers 404 for all of it", async () => {
+    const d = await demoWorker();
+    const page = await fetch(`${d.base}/twin`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'self'");
+    expect(await page.text()).toContain("/twin.js");
+    for (const path of paths) expect((await fetch(d.base + path)).status, path).toBe(200);
+    expect(await (await fetch(`${d.base}/api/twin/timeline`)).json()).toHaveProperty("entries");
+    const w = await realWorker();
+    for (const path of [...paths, "/twin/season.json"]) expect((await fetch(w.base + path)).status, path).toBe(404);
+  });
+});
+
 describe("a real install", () => {
   test("serves the client with its headers, the manifest by business name, and the API from the Durable Object", async () => {
     const w = await realWorker();

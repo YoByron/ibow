@@ -1155,3 +1155,312 @@
   order used one `GET`. An order placed just before the business day ends drops off the list at the cutover, as tokens
   restart then; the guest's track page link is gone with it. The refs of an earlier day, and the counter and reviewed
   flags kept per order, are removed from the phone the next time it loads.
+
+- **D-108 2026-12-23 A line records when work on it started, once.** Ordered to ready mixed two things the twin must
+  tell apart: the time a line waited for someone (queue) and the time it took (work). Each line now has `startedAt`
+  (`order_lines.started_at`, schema 26), set by `markStarted` from one tap at its station (a Start button on each batch
+  row and each job card, `POST /api/stations/:id/start {lines}`, the same shape and checks as ready) and by the counter's
+  "Start preparing" (pending to preparing) for every line not yet started, ready or served. It is set once and never
+  moved back: a second tap, a screen a moment behind, an undo of the status and a take-back of ready all leave it. A
+  start moves a pending order to preparing, as a ready does (D-097); a ready without a start leaves `startedAt` unset
+  rather than inventing one (work time unknown beats work time zero). The guest's view whitelists its fields, so it never
+  carries the start. Cost: a column on a row every save already rewrites, so no extra row; one more tap per batch row
+  when staff use it, none when they don't.
+
+- **D-109 2026-12-23 An append-only operational log, with no personal field, kept for `oplogDays` (default 400).** The
+  twin needs a long memory, and orders lose their names and notes after `retentionDays`, while the replay log lasts two
+  days. `oplog` holds one row per operational fact: `order.placed` (its lines' item, quantity and station as JSON),
+  `line.added`, `line.started`, `line.ready`, `line.unready`, `line.served`, `payment.confirmed`, `payment.topup`,
+  `refund`, `room.settled` (a marker: its money is already in the orders' own `payment.confirmed`, so never add the
+  two) and `flag` (key, from, to). Columns are ids, item, station, quantity, minor units, method and time; never a
+  customer name, a note, a message, a review or who on the staff did it (the flag audit, settlements and refunds keep the
+  person where an audit needs one). A guest's claim is not logged: only money a person confirmed is (Ordered ≠ Received).
+  Facts are derived in code (`src/core/oplog.ts`, `orderFacts(before, after)`) inside the store's own write transaction,
+  so every path that saves an order logs the same way and a failed change logs nothing. Each fact is filed under its
+  business day; the retention pass (Node hourly, the Worker's alarm) deletes whole days older than `oplogDays`
+  (`business.json`, 1 to 3650). No AUTOINCREMENT, which would write `sqlite_sequence` on every insert. The owner's export
+  carries the range's facts. Cost against a 300-order day (measured in `tests/oplog.test.ts` on the tea-house rush: 300
+  orders, 596 lines, every line started, ready and served, every order confirmed): 2 facts per order and 3 per line,
+  2,388 rows, each with one `oplog_day` index entry, so about 4,800 rows written; once the log is full, pruning deletes a
+  day of the same size, about 4,800 more: about 9,600 of the 100,000 daily writes (under 10%). Saving an order now reads
+  the stored order first (about 6 to 10 rows instead of the line stations alone): an estimated 15,000 more reads for
+  that day (not measured), 0.3% of 5M. CPU: a diff over the order's lines, microseconds. Storage: about 100 bytes a fact with its index entry, about 240 KB a
+  day, about 95 MB for 400 such days, inside a Durable Object's 1 GB.
+
+- **D-110 2026-12-23 The station model: a seeded first-come, first-served queue per station.** `src/sim/model.ts`
+  simulates a day from its arrivals: each order's lines at one station form a ticket (the unit a station works on); a
+  ticket may be picked up a short time after it is placed (`pickupMs`), waits for the first of the station's `staff` to
+  be free, takes its slowest item's work time (things on one ticket are made side by side) times a spread, and is handed
+  over after a carry time. Pickup, spread and carry are drawn at random from the samples of the day the model was
+  calibrated on, by one mulberry32 stream in a fixed order, so the same arrivals, parameters and seed always give the
+  same day. Output per ticket: started, ready and served, and each station's queue length as a step series. Stations
+  share no people; there is no shared counter or runner in it yet. `staff` (stations.json, 1 to 100) and `prepSeconds`
+  (an item, 1 to 86,400) are optional config; absent, they are estimated (D-111). It runs only from the command line,
+  never on a request, so it costs nothing on the free plan.
+
+- **D-111 2026-12-23 Estimates are medians and maxima, and calibration says honestly whether the model fits.**
+  `src/sim/estimate.ts` reads a day's tickets (`src/sim/tickets.ts`, from the log) with no fitting: an item's work time
+  is the median work of tickets holding it alone (else of tickets holding it, marked `shared`, an upper bound); a
+  station's staff is the most tickets ever in work at once; pickup is placed to started for tickets placed while someone
+  was free; spread is each ticket's work over its predicted work; carry is ready to handed over. Config wins over the
+  log. A station with no start times is estimated from placing and the report says its work includes the queue.
+  `src/sim/calibrate.ts` replays the day's arrivals with those figures and compares simulated with real order-to-ready
+  (placed to the ticket's last line ready) at p50 and p90 per station, on the tickets that were ready in reality; a
+  station is `within` only when both are inside 20%, and one with under 20 ready tickets is `too few`, never a pass.
+  Measured: a busy generated day (known staff 2 and 3, four items 60 to 300 s, ±15% spread) is estimated back exactly
+  on staff and within 10% on every item, and calibrates within 7% (bar p50 90 s vs 96 s, kitchen p50 903 s vs 961 s).
+  A seeded demo day calibrates at 0% off on every station, but that is a weak test: the demo seed draws ready times of
+  2 to 4 minutes regardless of load, so its days have no queue to reproduce. Only a real day's log can show whether the
+  model holds; until one has been calibrated, its rehearsals are not evidence.
+
+- **D-112 2026-12-23 `npm run twin -- calibrate` reads a Node install's database and changes nothing.** `scripts/twin.ts`
+  opens `--data <dir>/ibow.db` (default `DATA_DIR` or `./data`) with the config of `--config <dir>` (default
+  `CONFIG_DIR` or `./config`), calibrates `--day` (default yesterday in the business's zone) with `--seed` (default 1),
+  and prints the report (`--json` for the figures); the exit code is 0 within tolerance, 2 outside, 1 on bad input. A day
+  with no orders fails, naming the day. A Worker install's log lives in its Durable Object, which no script can reach
+  (M14 field note); its facts leave through the owner's export, and reading that export into the twin is later work.
+- **D-113 2026-12-23 Catalog and stations are versioned run-time data; the files are the seed and the export.** An agent
+  that proposes and a person who edits both need the menu to change while the business runs, and every change to be
+  undoable. `config_versions` (schema 27, after M18's 26) keeps one row per version of each
+  kind (`catalog`, `stations`): its body as the files' parsers return it (a parsed catalog parses again to itself, tested
+  on every sample), who, level, when, why, its source (`file`, `person`, `proposal`, `restore`) and the proposal that
+  made it. At boot, each file whose content differs from the newest version taken from that file becomes a new version
+  (the first boot seeds version 1), so a self-hoster who edits `catalog.json` and restarts sees it as before, with the
+  run-time version before it still restorable; on Workers the bundled files play the same part at each deploy. The newest
+  version is in force. A change (`PUT /api/config/<kind>`, power `config.edit`, owner) is checked by `parseCatalog` or
+  `parseStations` against the other kind in force, and a local item photo must be bundled with the look, an https one
+  from an origin the config already names (the content security policy admits no other); a refusal is `400 bad_config`
+  with the parser's `<where>: <field>: expected …, found …`. `POST /api/config/<kind>/restore {version}` stores the old
+  body again as a new version, checked again. A config body may be up to 256 KB (every other body stays at 16 KB): a
+  300-item menu is about 60 KB, and parsing it is a few milliseconds of CPU, once per change. A catalog and stations in force that don't fit together (a file changed
+  under a run-time stations version) stop the boot with what to do. `GET /api/config/<kind>` returns the body in force,
+  a file that would seed the same config. Business and spots stay files (sections already live in the store, D-102).
+  Cost: start-up reads four rows (newest and newest-from-file of each kind); a change writes one version row and one
+  audit row; the config is held in memory by the one writer, so no request reads it; on a 300-order day, zero added rows.
+- **D-114 2026-12-23 One audit trail for every change to run-time data, generalising `flag_audit`.** The migration
+  renames `flag_audit` to `audit` and adds `kind`, `why` and `proposal`; every old row stays, as kind `flag`, and the
+  switches screen reads only that kind (through `audit_kind (kind, id)`), so it shows what it showed. Each row is who,
+  level, when, key, from, to, why and the proposal that moved it: flags (as before), item availability and today's counts
+  (new: written by the same function the menu switch and an approved proposal call), table sections (key `layout`, from
+  and to the editor's form), catalog and stations versions (key `v<N>`, from the version before) and proposals (key
+  `p<id>`, from one state to the next; `refused` with the reason for one the analyst made that was dropped). No change, no
+  row. `GET /api/audit` (power `proposals.decide`) reads the newest 100. Cost: an availability flip or a count set is one
+  more row (a morning setting 30 counts is 30 rows, plus the index's writes); nothing per order or line.
+- **D-115 2026-12-23 Levers: one table of what may be proposed, one of what never moves except by a person's own
+  hand.** `src/core/levers.ts`: `LEVERS` (flag: `ops.*` but UPI and `features.*`; availability; count; sections, the
+  table layout; routing, which station makes a category) and `NEVER` (price, payment, money, staff, install), rendered
+  into `docs/architecture.md` and kept equal by a test. `parseChange` refuses a never-lever first, by its name or a word
+  for it (`price`, `refund`, `runner`, `upi`, …), `ops.upi` (a payment setting) and the admin's system switches (`ai`,
+  `retentionDays`, `showcase`: the install's), with `never_lever` and the row's reason; then checks the target exists and
+  the value is one the lever takes, with `bad_change`, expected and found. The plan listed "sections and runners" among
+  the levers and "anything about a named member of staff" among the never-levers; giving a section to a runner names a
+  person, so runner assignments are never proposed and only the layout is. "Theme" is the look's features (the same
+  `features.*` flags the owner flips), not colours or the logo, which stay the owner's Appearance. Every change a lever
+  makes goes through the function a person's change goes through (`switchItem`, `countItem`, the switches screen's
+  `set`, the sections editor's `save`, a stations version), so it is validated and audited the same way.
+- **D-116 2026-12-23 Proposals: a typed change, its evidence, an expiry and its rollback; the owner decides; measured
+  after 7 days.** A proposal (`proposals` table, one JSON row each, indexed by id) holds the change, the value in force
+  when proposed (`from`, which is also its rollback), the reason, cited figures, an expiry (72 hours unless asked, 1 hour
+  to 14 days) and a metric (`orders` or `ordered` over 7 business days; more is better). States: proposed → approved,
+  rejected or expired; approved → reverted (`src/core/proposals.ts`). A manager or the owner proposes
+  (`POST /api/proposals`, power `proposals.make`; the analyst through D-117); only the owner approves, rejects or reverts
+  (`proposals.decide`). Approving checks the change again and that the lever still holds `from` (else `409 stale`: it
+  moved since; propose again), applies it, and records the metric over the 7 whole days before; reverting needs the lever
+  to still hold what the proposal set (else `409 moved`). Expiry and the measure are worked out when the list or the
+  proposal is read, never by a timer: once the 7 whole days after the approval day are over, the after is stored with a
+  verdict, and a worse one adds a new proposal by `measure` to revert it (never an automatic revert); approving that one
+  reverts the original. The owner's Proposals tab shows each one in words with Approve, Reject or Revert, and the menu's
+  versions with Restore. An open storefront sees an approved availability or count change through its existing catalog
+  read (every 30 s), so nothing new polls. Cost: one row per proposal and one audit row per state; reading the list
+  reads at most 50 rows, and a measure 14 stored day totals, once per proposal; zero rows per order.
+- **D-117 2026-12-23 The analyst proposes only when asked, and its reasons pass the D-027 number check.** `POST
+  /api/owner/ask {question, propose: true}` adds one rule to the system prompt (under 400 characters, so a plain question
+  keeps its 5 KB prompt for a small local model): end with at most two `PROPOSE {lever, target, to, why}` lines, never
+  prices, payments, money or staff. Code takes those lines out of the answer; a reason must cite at least one figure and
+  every number in it must be backed by a figure it cites, exactly as an answer's sentences are (`checkAnswer`), or the
+  proposal is refused. The analyst names items as the figures do, so an item's name is mapped to its id in code; the
+  change then goes through `parseChange` like any other. Refused ones are dropped, each reason logged and written to the
+  audit trail (`refused`), and returned beside the answer; kept ones are stored by `analyst` for the owner to decide,
+  with the cited figures as their evidence. Tested against a fake model, no network.
+
+- **D-118 2026-12-23 Every dependency on its latest release; Playwright follows the newest installed Chromium.** The
+  owner's rule: nothing in the project stays on an old release. Upgraded: `@playwright/test` 1.61.1 to 1.66.1, whose
+  browsers.json expects Chromium and headless shell 1260, the build installed here (1228 is gone; nothing downloaded,
+  replacing the reason in D-012); `hono` 4.13.17 to 5.0.5 and `@hono/node-server` 2.1.6 to 2.1.13; `miniflare`
+  4.20260730.0 to 5.20261217.1 and `wrangler` 4.160.0 to 4.177.0; `typescript` 7.0.2 to 7.1.2; `vitest` 5.1.0 to
+  5.1.2; `@biomejs/biome` 2.6.6 to 2.6.12; `@types/node` 24.19.2 to 24.19.5, the newest for Node 24, which the project
+  runs on: the types for Node 26 would let code compile against APIs Node 24 lacks. What broke: hono 5 removed
+  `c.req.routePath`; telemetry reads `routePath(c, -1)` from `hono/route`, the handler's pattern seen from middleware.
+  miniflare 5 takes instance options at the top and each worker as a Workers config (`manifest`, `env`, `exports`,
+  `assets.runWorkerFirst`), and persistence is one `resourcePersistencePath`; `tests/support/worker.ts` is written in
+  that form, not through `convertV4MiniflareOptions`, which drops the worker-first routes and persistence. miniflare 5
+  carries patched undici and sharp, so the D-100 overrides are gone and `npm audit` finds 0 vulnerabilities.
+
+- **D-119 2026-12-23 Whether the counter takes payment first is a person's decision, never a proposal.** The owner's
+  call: `ops.counterFirst` keeps an unpaid order off every station until the counter confirms payment, so it decides
+  when money is taken, and that is decided at the counter by a person. It joins `ops.upi` under the `payment` row of
+  the never table (D-115): a proposal on it, from a person or the analyst, is refused naming that row, and the
+  analyst's proposing rule no longer lists it. The manager and the owner still switch it by hand on the Ops screen.
+
+- **D-120 2026-12-24 The season's pass mark and its baseline, fixed before the twin proposer is built.** Experiment 3
+  asks whether the twin finds a business's bottleneck better than a rule does. `npm run twin -- season` generates
+  scenarios, `scenario(seed)`, each a sample business (default the tea house; it needs two stations or more) with ONE
+  hidden bottleneck: a category routed to an overloaded station while another idles, a station short-staffed at its
+  peak, or a demand surge on one item. The twin and the baseline see only what an install would: the config in force
+  (routing, `staff`, `prepSeconds`) and a log of the scenario's first days under no change, never the bottleneck's name.
+  Each scenario is then run three ways over the same fresh days of demand (`--days`, default 30) and the same model
+  seeds: **none** (no change); the **baseline**; the **twin** (the code proposer, D-123). Figures are a customer's:
+  order placed to its last part ready, p50 and p90, and throughput as units made, each the median over the seeds.
+  **Baseline, fixed now and not to be tuned to lose:** from `src/core/insights`' `peakHour` over the log days' hourly
+  orders (all log days together), route the category with the most units ordered in that hour to the station with the
+  fewest units ordered in that hour under the routing in force (ties: the earlier in config), if that is another
+  station; else no change. **Pass mark, over all scenarios:** the twin's mean relative p90 change against none is −15%
+  or lower; its mean relative throughput change against none is 0 or higher; and its mean relative p90 change is
+  strictly lower than the baseline's. How many scenarios the twin's p90 is strictly below the baseline's (k of n) is
+  reported beside it, not judged. Seeds 1 to 20 are the only ones used while building; seeds from 1000 on are held out,
+  never run or tuned on, and scored at review. A result that misses the mark is reported as a fail; neither the mark
+  nor the baseline moves to meet it.
+
+- **D-121 2026-12-24 The demo places its orders through the station model, so its days queue.** Each business day's
+  orders (the same seeded slots as before) go through `simulate` at once with the parameters config alone gives
+  (`src/sim/config-model.ts`: `staff` from stations.json, one person where unset; `prepSeconds`, two minutes where
+  unset; pickup 5 to 40 s, work 80% to 125% of predicted, carry 30 s to 3 min), and each order's lines are started,
+  made ready and handed over at the times its station's queue gives, through `markStarted`, `markReady` and
+  `markServed`. The seed no longer moves an order to preparing 40 s after placing (that started every line at once and
+  hid the queue). A later order never moves an earlier one in the model, so a top-up places the times a fresh seed would
+  have (tested). Today's open orders keep their rule (the last half hour, at most 12) and are stamped only up to the
+  demo's start; one no station has started yet stays pending. Every sample now carries `staff` and `prepSeconds`.
+  Measured (tests/calibrate-demo.test.ts, 2026-12-01, seed 1): tea house kitchen real p50 370 s p90 594 s against
+  simulated 357 s and 582 s (3%, 2%), tea real 126 s and 241 s against 129 s and 274 s (3%, 14%), longest queues 3
+  and 5 tickets; garden cafe bar 173/448 s against 198/468 s (14%, 5%), kitchen 460/819 s against 461/759 s (0%, 7%),
+  smoothies 5% and 2%, cakes 4% and 0%, longest queue 7 at the bar. Within 20% and no longer 0% by construction, but
+  still sim against sim: the log was made by the same model family it is calibrated with, so this shows the twin reads
+  its own log correctly, not that it fits a real kitchen (only a live day's log can, D-111). Cost: one model run per
+  seeded or topped-up day, a few milliseconds of CPU; the rows written per order are those of the real start, ready
+  and served facts a staffed station writes anyway (about 3 more per ticket than before, which marked no start).
+
+- **D-122 2026-12-24 Every proposal is rehearsed when made, on plain Node only; measured from the log after its 7 days.**
+  `src/sim/rehearse.ts`: the basis is the last 3 business days with orders in the operational log (looking back 7 from
+  yesterday, at most 1,500 tickets, newest days first), the model calibrated on them (`calibrate`); when they don't
+  calibrate within 20% the parameters fall back to config alone (`configParams`) and the forecast says
+  `basis.calibrated: false`. A station the log never saw takes its config figures. Rehearsed levers: routing (every item
+  of the category moves to the station; an item's work time goes with it), availability off (the item's units leave the
+  orders, an order left empty drops out), count (each day the first N units in placed order are sold, later ones not).
+  Not rehearsed, with why: a flag, the sections layout, and putting an item back or lifting a limit (demand the log has
+  no record of). Each of 3 seeds runs the model as it is and with the change; the forecast is the medians, with the
+  lowest and highest after-p90 as its range, and the station whose ticket p90 moves most. Waits are a customer's: an
+  order is ready when its last part is. Throughput is units made, not tickets: routing merges or splits an order's
+  tickets, so tickets would read a routing change as a loss or a gain, while units only fall when less is sold. The
+  same figures over the 7 days after approval, from the log, are stored as `measured` when the metric is measured
+  (D-116); the forecast's error, |predicted p90 − measured p90| / measured p90, is `forecastError`, stored as `measured.p90Error` (D-128).
+  The analyst's, a person's, a revert's and the twin's proposals all carry their rehearsal. **CPU, measured:** on Node
+  one rehearsal of a seeded 300-order tea-house week's last 3 days (1,091 tickets) takes about 51 ms, reading those days
+  about 175 ms cold and calibrating about 90 ms. On workerd (`tests/worker-twin.test.ts`, wall time of a batch minus a
+  batch of none, lowest of five, on a loaded machine): 18 to 34 ms a rehearsal and about 36 ms a calibration over 1,369
+  tickets (3 days of the full rush), and 12 ms to read a 66-order-a-day demo's 3 days (167 tickets), so about 100 ms for
+  300-order days. Each piece alone is over the free plan's 10 ms, so a Worker never rehearses: `createApp({twin: true})`
+  is set only by `src/server/main.ts`, and a Worker's proposals carry `{rehearsed: false, reason}` saying so, with no
+  `measured`. **Rows:** the basis reads about 2,300 facts per 300-order day, about 7,000, cached per business day and
+  config in force, so at most once a day plus once after each config change; a measure reads 7 days of facts (about
+  16,000) once per approved proposal. Zero rows written per order; a proposal's row is about 1 KB larger.
+
+- **D-123 2026-12-24 The twin proposes: a code proposer, actor `twin`, the single best change or nothing.** `src/sim/
+  propose.ts` lists a bounded set (at most 24): every category to every other station, skipping one that would leave its
+  station with nothing to make (stations.json refuses that); and for the two items with the most work (units × work
+  time) at the busiest station, taking it off and capping it at 75% of its busiest day. It rehearses them all on one
+  basis (the as-it-is runs are shared) and keeps only the change whose after-p90 is lowest among those that cut the
+  p90 by at least 10% with no fewer units made; an item off or capped always makes less, so in practice only routing
+  passes. It never reads a scenario or a bottleneck: only the config in force and the basis. A pick is stored through the
+  same `propose` path as anyone's (so `parseChange` still refuses every never-lever) by `{user: "twin", role: "manager"}`,
+  with a sentence code built from a template and figures as its reason and evidence, and its rehearsal; nothing applies
+  until the owner approves. An open proposal by the twin for the same change is not proposed again. Every run writes one
+  audit row: kind `twin`, key `run`, `from` null, `to` exactly `{text, figures}` (the sentence and its figures by name,
+  numbers only, no person), and `proposal` when it proposed; the timeline reads these as "noticed". A real install runs
+  it only when the owner asks: `POST /api/twin/propose` (power `proposals.decide`), answering `{run: {text, figures,
+  proposal?}}`; a Worker answers `501 not_here` (D-122). A Node demo runs it on the hourly retention pass, once per new
+  day of log (meta `twin_basis` holds the days of its last run). Cost on a demo: one run a day (17 changes on the tea
+  house, about 340 ms of Node CPU measured, plus the basis once a day), one audit row and one meta row, plus a proposal and its audit row when it
+  proposes: about 4 rows a day.
+
+- **D-124 2026-12-24 The season: generated scenarios, `npm run twin -- season`, and the first result on seeds 1 to 20.**
+  `src/sim/season.ts`: `scenario(seed)` draws one of three bottlenecks over a sample (default the tea house): misrouted
+  (a category moved to a station it overloads at the peak, by the sample's baskets at one ticket per order and station
+  taking its slowest item, never emptying a station), short-staffed (the busiest station with two people or more loses
+  one, 40% more orders in the three busiest hours), surge (one item ordered again by half as many orders in those
+  hours). Its real kitchen differs from the config: each item 90% to 110% of `prepSeconds`, work spread 70% to 140%.
+  The twin and the baseline read a log of the first 3 days under no change; each way is then run over the next `--days`
+  (default 30) on the real kitchen with model seeds 1 to 3. The report (`SeasonReport`, plus an optional
+  `summary.baselineP90Change`, the only shape added to `src/core/forecast.ts`) goes to `docs/twin/season.json`, which
+  Biome leaves alone (generated). **Result, seeds 1 to 20, 30 days: PASS.** Twin p90 −28.5% against no change (mark
+  −15%), throughput 0%, baseline +7.8%, twin below the baseline in 13 of 20. Read it with its limits: the gain is almost
+  all the 7 misrouted scenarios (−70% to −80% each); the 10 surges gave 0% to −12% and the 3 short-staffed −5%, 0% and
+  +5% (a forecast miss: the rehearsal predicted −11%). Routing can't add people, and in the tea house the only place to
+  move kitchen work is a one-person tea counter, so a surge or a short kitchen has little relief. In the tea house only
+  momos overload the tea counter, so every misrouted scenario is that one; held-out seeds will draw the same three
+  families. The twin's forecast against the evaluated outcome was off by 1% to 39% (median 7%). One correction made
+  while building: in the first run the misrouted kind moved any category, so 6 of 7 such scenarios moved a light one
+  (sweet corn, mocktails) that overloaded nothing and had no bottleneck at all, against D-120's description ("routed to
+  an overloaded station"); it was fixed to require an overload. With it the best possible single routing change
+  averaged −31% on seeds 1 to 20 (10 days), so the mark is reachable but not free. Neither the mark nor the baseline
+  moved; no seed from 1000 on was run.
+- **D-125 2026-12-24 The twin's page is a look switch, `features.twinPage`, off unless the owner turns it on, on in a
+  demo, and never a proposal.** It sits with the theme's features, so it is the owner's (power `flags.look`), flipped on
+  the switches screen and audited like any feature; `DEFAULT_THEME` has it off and `createApp` turns it on in the base
+  look of a demo, as the showcase is (D-055), so the owner's switch can still turn it off there. What a business makes
+  public is a person's decision, so `features.twinPage` joins the `install` row of the never table (D-115): a proposal
+  on it is refused. While it is off, `/twin`, every file under `/twin.` and `/twin/` (the season report included) and
+  `GET /api/twin/timeline` answer 404, the same as an unknown path. Node gates them in `registerClient`; on Workers
+  `/twin*` joins `run_worker_first` in both wrangler files and `tests/support/worker.ts`, and the Worker asks the
+  install object (`/__twin`) at most every 30 s, as for the showcase, and adds the page's policy itself, since
+  `_headers` doesn't apply to a response the Worker makes.
+
+- **D-126 2026-12-24 The twin's timeline is built by code from templates, names a role at most, and is cached on the
+  audit trail's newest row.** `src/core/twin-timeline.ts` turns the newest `limit` proposals into proposed, decided,
+  measured and reverted entries and the newest `limit` audit rows of kind `twin` into noticed ones, each sentence from
+  an English template and its figures (minutes with one decimal, ticket counts, days). It never reads a proposal's `by`
+  as a name (`twin`, `analyst`, `measure` or the proposer's level), `decidedBy`, `revertedBy`, `why` or `evidence`, since
+  any of them may name a person or carry money; only the owner decides, so a decision reads "The owner". No money
+  figure appears. A note must be `{ text, figures? }`; others are left out and logged, figures keep finite numbers
+  only, text is capped at 280 characters. A measure has no time of its own, so it is dated the day after its last
+  measured day, never later than now. `GET /api/twin/timeline?limit=` takes 1 to 100 (50 by default) and answers 400
+  `bad_limit` otherwise; no session. Cost against the 5M rows read a day: a request reads the newest audit row (1 row);
+  the timeline is rebuilt only when that row's id changed or after 5 minutes, reading at most `limit` proposals and
+  `limit` notes (100 rows at the default). At most 288 timed rebuilds a day is under 29,000 rows, plus one row per view;
+  orders write no audit rows, so a 300-order day adds nothing. A measure saved without an audit row shows within 5
+  minutes. The sentences are English only for now; the figures are there for a page that words them itself.
+
+- **D-127 2026-12-24 A rehearsal is drawn from its figures by one shared component; the season report is a static file
+  the build copies in.** `src/client/ui/forecast.ts` draws two bars a row (widths set through the CSSOM, which the
+  strict policy allows), with every figure also in text; `src/client/twin-view.ts` works out minutes, widths and
+  changes, tested without a DOM. The owner's Proposals tab shows, per proposal, typical (p50) and long (p90) wait as it
+  is and with the change, the long wait's range over the runs, the basis (days and tickets, or config only) and the
+  station most affected, or "Not rehearsed" with the engine's reason; once `measured` is set, the forecast against the
+  log, both waits and tickets made. The bars' sheet is imported by `owner.css` and `twin.css` only, so the storefront's
+  first load is unchanged (+5 bytes gzip, a default in the theme fallback); the owner's page grows 1.4 KB gzip and
+  `/twin` loads about 19.9 KB gzip with the theme. `npm run build` copies `docs/twin/season.json` to
+  `/twin/season.json` when it exists (the Worker serves it from its assets behind the same switch); the page checks the
+  shape and otherwise says no season has been run yet. `summary.p90Change` and `throughputChange` are read as fractions
+  (-0.15 is 15% down), to be confirmed against the engine's D-120.
+
+- **D-128 2026-12-24 M20's review: the held-out result, what it does and doesn't show, and what is published.** The
+  lead scored the reserved scenario seeds 1000 to 1019, never run while building, without moving the mark or the
+  baseline: twin p90 −24.1% against no change, throughput 0%, baseline +16.4%, twin below the baseline in 12 of 20:
+  **pass**. By kind, held out (built on, seeds 1 to 20): a dish made at the wrong station, 6 scenarios, twin −71.9%,
+  baseline −72.0% (7: −74.8%, −75.0%); a station short of staff, 5, twin −3.5%, baseline +103.4% (3: +0.2%, +106.7%);
+  a rush on one item, 9, twin −3.6%, baseline +27.0% (10: −4.7%, +36.2%). What this shows: on a misroute the twin and
+  the plain rule find the same fix; where routing can't help, the rule makes its one move anyway and roughly doubles the
+  wait, while the twin, which rehearses first, changes nothing or something small, and on the held-out seeds never made
+  the wait worse. The overall pass therefore rests on how many misroutes a seed range draws, and the claim is scoped to
+  one sample (the tea house), one family of misroutes (momos at a one-person tea counter) and routing as the only lever
+  that moves work. It is not evidence that the twin finds remedies for surges or short staffing: those need a daily
+  count or another person, and staffing is a person's decision (D-115). The throughput test can't fail for routing:
+  `simulate` makes every ticket ready, so a routing change scores 0% by construction; only availability and count can
+  lower it. The baseline, as fixed in D-120, may propose moving a station's only category, which stations.json refuses
+  and the twin skips; it is left as written, since changing it after the held-out run would move the comparison.
+  Published: `docs/twin/season.json` is the held-out report (`heldOut: true`), the one `/twin` shows; the build run is
+  `docs/twin/season-build.json`. Each scenario now carries its `kind`, and `summary.byKind` the means per kind, which
+  `/twin` shows beside the overall mean and the baseline's. The forecast's error is stored with what was measured
+  (`measured.p90Error`). Throughput is units made (D-122), and every screen says items, not tickets. CPU: Cloudflare's
+  Durable Objects limits page lists 30 s CPU per request or alarm, but its FAQ also says objects share the Workers
+  per-invocation limit, 10 ms on the free plan; with the page saying both, rehearsing only on Node (D-122) is the
+  conservative reading, and a Worker-hosted demo shows every proposal as not rehearsed and no noticed entries.

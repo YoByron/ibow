@@ -4,6 +4,7 @@
     "name": "Packing Table",
     "categories": ["breads", "cakes", "cookies", "savouries"],
     "speak": true,
-    "print": "ticket-80mm"
+    "print": "ticket-80mm",
+    "staff": 2
   }
 ]

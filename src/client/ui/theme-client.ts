@@ -33,6 +33,7 @@ export const FALLBACK: ThemeInfo = {
     cartEta: false,
     tiles: "always",
     featured: false,
+    twinPage: false,
   },
   strings: {},
   popular: {},

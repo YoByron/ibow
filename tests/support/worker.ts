@@ -25,6 +25,7 @@ export const WORKER_FIRST = [
   "/owner",
   "/owner-ai.js",
   "/showcase*",
+  "/twin*",
 ];
 /** A demo also runs the Worker for the storefront page, to add its "Demo" label. */
 export const DEMO_WORKER_FIRST = ["/", ...WORKER_FIRST];
@@ -108,25 +109,45 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<RunningWork
   const dir = opts.dir ?? join(root, "samples", opts.sample ?? "tea-house");
   const imageOrigins = lookBundleOf(dir).imageOrigins;
   const demo = opts.demoBundle ?? opts.env?.DEMO === "1";
+  // miniflare 5: options shared by the instance at the top, the one worker as a Workers config (its manifest, env and
+  // exports). Without `resourcePersistencePath` the Durable Object lives in a temporary folder of this instance alone.
   const mf = new Miniflare({
-    modules: [{ type: "ESModule", path: "worker.mjs", contents: await bundle(dir, demo) }],
-    compatibilityDate: COMPATIBILITY_DATE,
-    compatibilityFlags: ["nodejs_compat"],
-    bindings: opts.env ?? {},
-    durableObjects: { INSTALL: { className: "Install", useSQLite: true } },
-    ...(opts.persist === undefined ? { durableObjectsPersist: false } : { durableObjectsPersist: opts.persist }),
-    assets: {
-      directory: await clientDir(imageOrigins),
-      binding: "ASSETS",
-      routerConfig: {
-        has_user_worker: true,
-        static_routing: { user_worker: demo ? DEMO_WORKER_FIRST : WORKER_FIRST },
-      },
-      assetConfig: { html_handling: "auto-trailing-slash", not_found_handling: "none" },
-    },
     host: "127.0.0.1",
     port: 0,
     verbose: false,
+    logRequests: false,
+    enableDevRegistry: false,
+    telemetry: { enabled: false },
+    ...(opts.persist === undefined ? {} : { resourcePersistencePath: opts.persist }),
+    workers: [
+      {
+        config: {
+          name: "ibow",
+          compatibilityDate: COMPATIBILITY_DATE,
+          compatibilityFlags: ["nodejs_compat"],
+          manifest: {
+            mainModule: "worker.mjs",
+            modulesRoot: root,
+            modules: { "worker.mjs": { type: "esm", contents: await bundle(dir, demo) } },
+          },
+          env: {
+            ...Object.fromEntries(
+              Object.entries(opts.env ?? {}).map(([k, v]) => [k, { type: "text" as const, value: v }]),
+            ),
+            INSTALL: { type: "durable-object", worker: "ibow", exportName: "Install" },
+            ASSETS: { type: "assets" },
+          },
+          exports: { Install: { type: "durable-object", storage: "sqlite" } },
+          assets: {
+            directory: await clientDir(imageOrigins),
+            hasUserWorker: true,
+            runWorkerFirst: demo ? DEMO_WORKER_FIRST : WORKER_FIRST,
+            htmlHandling: "auto-trailing-slash",
+            notFoundHandling: "none",
+          },
+        },
+      },
+    ],
   });
   const url = await mf.ready;
   const base = `http://127.0.0.1:${url.port}`;

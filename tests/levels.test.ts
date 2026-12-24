@@ -24,6 +24,7 @@ describe("the powers table", () => {
       "events.manage",
       "sections.edit",
       "flags.ops",
+      "proposals.make",
       "hub",
     ]);
     expect(held("owner")).toEqual([
@@ -39,6 +40,9 @@ describe("the powers table", () => {
       "flags.look",
       "flags.ops",
       "ai.ask",
+      "config.edit",
+      "proposals.make",
+      "proposals.decide",
       "hub",
     ]);
     expect(held("admin")).toEqual(["flags.system", "telemetry", "hub"]);
